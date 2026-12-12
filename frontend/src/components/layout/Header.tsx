@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useNavigate } from "react-router"
 import { useTranslation } from "react-i18next"
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
 import { 
@@ -28,6 +29,8 @@ export default function Header() {
     const [isOpen, setIsOpen] = useState(false)
     const [theme, setTheme] = useState<Theme>(getCurrentTheme)
     const logout = useLogout()
+    const navigate = useNavigate()
+    const [search, setSearch] = useState("")
 
     const toggleTheme = (newTheme: Theme) => {
         document.documentElement.classList.toggle('dark', newTheme === 'dark')
@@ -74,13 +77,24 @@ export default function Header() {
 
             {/* Search Input Container */}
             <div className="hidden lg:flex flex-1 max-w-[640px] px-8 justify-center">
-                <div className="relative w-full max-w-[448px] h-[30px] bg-[#F2F3FF] dark:bg-gray-800 rounded-xl flex items-center px-3">
+                <form
+                    role="search"
+                    onSubmit={(event) => {
+                        event.preventDefault()
+                        navigate(`/my-courses?search=${encodeURIComponent(search.trim())}`)
+                    }}
+                    className="relative w-full max-w-[448px] h-[30px] bg-[#F2F3FF] dark:bg-gray-800 rounded-xl flex items-center px-3"
+                >
                     <FontAwesomeIcon icon={faMagnifyingGlass} className="w-[15px] h-[15px] text-[#777587] dark:text-gray-400 mr-2 shrink-0" />
-                    <input 
+                    <input
+                        type="search"
+                        aria-label={t('header.search_placeholder', 'Tìm kiếm khóa học, tài liệu, lớp học...')}
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
                         placeholder={t('header.search_placeholder', 'Tìm kiếm khóa học, tài liệu, lớp học...')} 
                         className="w-full bg-transparent border-none outline-none font-sans text-sm text-[#777587] dark:text-gray-200 leading-4.5"
                     />
-                </div>
+                </form>
             </div>
 
             {/* Right Actions & Profile Container */}
