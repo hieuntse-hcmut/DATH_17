@@ -1,3 +1,4 @@
+import { RiskDetail } from "./RiskDetail";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -17,6 +18,7 @@ import type {
 } from "../services/courseAnalytics.type";
 
 interface StudentRiskTableProps {
+  courseId: number;
   students?: StudentRiskResponse[];
   isLoading?: boolean;
 }
@@ -29,6 +31,7 @@ const normalize = (str: string) =>
     .toLowerCase();
 
 export function StudentRiskTable({
+  courseId,
   students = [],
   isLoading,
 }: Readonly<StudentRiskTableProps>) {
@@ -38,20 +41,7 @@ export function StudentRiskTable({
   const [filter, setFilter] = useState<RiskFilter>("ALL");
   const [sort, setSort] = useState<RiskSort>("risk_desc");
 
-  // Handler for notifying low risk students (as required: alert TODO)
-  // const handleNotifyLowRisk = () => {
-  //   alert("TODO");
-  // };
-
-  // Handler for notifying high risk students
-  // const handleNotifyHighRisk = () => {
-  //   alert("TODO");
-  // };
-
-  // Handler for individual student notification
-  const handleNotifyStudent = () => {
-    alert("TODO");
-  };
+  const [selected, setSelected] = useState<StudentRiskResponse | null>(null);
 
   // Format date helper
   const formatDate = (isoString: string | null) => {
@@ -130,6 +120,8 @@ export function StudentRiskTable({
           className:
             "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
         };
+      case "INSUFFICIENT_DATA":
+        return { label: "Chưa đủ dữ liệu", icon: faCircleExclamation, className: "border-border text-fg-muted" };
       case "LOW":
       default:
         return {
@@ -142,13 +134,14 @@ export function StudentRiskTable({
   };
 
   const getScoreBarColor = (score: number) => {
-    if (score >= 60) return "bg-red-500";
-    if (score >= 30) return "bg-amber-400";
+    if (score >= 70) return "bg-red-500";
+    if (score >= 40) return "bg-amber-400";
     return "bg-emerald-500";
   };
 
   return (
     <div className="rounded-2xl border border-border bg-surface shadow-xs overflow-hidden">
+      {selected && <RiskDetail key={selected.studentId} courseId={courseId} student={selected} onClose={() => setSelected(null)} />}
       {/* Header & Action Bar */}
       <div className="p-5 border-b border-border space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -183,7 +176,7 @@ export function StudentRiskTable({
           <div className="flex flex-wrap items-center gap-2">
             {/* Risk Level Filter */}
             <div className="flex items-center rounded-xl border border-border bg-surface-muted/50 p-0.5 text-xs">
-              {(["ALL", "HIGH", "MEDIUM", "LOW"] as const).map((lvl) => (
+              {(["ALL", "HIGH", "MEDIUM", "LOW", "INSUFFICIENT_DATA"] as const).map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
@@ -198,6 +191,7 @@ export function StudentRiskTable({
                   {lvl === "HIGH" && t("students.filterHigh")}
                   {lvl === "MEDIUM" && t("students.filterMedium")}
                   {lvl === "LOW" && t("students.filterLow")}
+                  {lvl === "INSUFFICIENT_DATA" && "Chưa đủ dữ liệu"}
                 </button>
               ))}
             </div>
@@ -308,7 +302,7 @@ export function StudentRiskTable({
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-2.5">
                         <span className="font-bold text-fg w-10">
-                          {score.toFixed(1)}
+                          {student.riskScore === null ? "—" : score.toFixed(1)}
                         </span>
                         <div className="w-20 h-2 rounded-full bg-surface-muted overflow-hidden">
                           <div
@@ -340,16 +334,16 @@ export function StudentRiskTable({
                     <td className="py-3 px-4 text-right">
                       <button
                         type="button"
-                        onClick={handleNotifyStudent}
+                        onClick={() => setSelected(student)}
                         className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border bg-surface hover:bg-surface-muted text-fg font-medium text-xs transition cursor-pointer"
-                        title={t("students.notifyIndividual")}
+                        title="Chi tiết rủi ro"
                       >
                         <FontAwesomeIcon
                           icon={faPaperPlane}
                           className="text-[11px] text-primary"
                         />
                         <span className="hidden sm:inline">
-                          {t("students.notifyIndividual")}
+                          Chi tiết
                         </span>
                       </button>
                     </td>

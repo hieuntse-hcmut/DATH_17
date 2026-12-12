@@ -1,4 +1,4 @@
-export type QuestionType = "SINGLE_CHOICE";
+export type QuestionType = "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "TRUE_FALSE";
 
 export interface QuizOption {
   id: number;
@@ -35,6 +35,8 @@ export interface Quiz {
   endTime: string | null;
   durationMinutes: number | null; // null = không giới hạn
   maxAttempts: number;
+  passwordRequired: boolean;
+  shuffleQuestions: boolean;
 }
 
 export interface QuizQuestionItem {
@@ -58,17 +60,38 @@ export interface IQuizCreatePayload {
   endTime: string | null;
   durationMinutes: number | null;
   maxAttempts: number;
+  password?: string | null;
+  shuffleQuestions?: boolean;
   questions: { questionId: number; points: number }[];
 }
 
 /** id của option đã chọn */
-export type AnswerValue = number;
+export type AnswerValue = number | number[];
 export type AnswerMap = Record<number, AnswerValue>;
 export type QuestionStatus = "flagged" | "answered" | "unanswered";
 
-export const isAnswered = (v?: AnswerValue) => v !== undefined;
+export const isAnswered = (v?: AnswerValue) => v !== undefined && (!Array.isArray(v) || v.length > 0);
 
 /** Phản hồi của POST .../attempts */
+export interface QuizStatistics {
+  enrolledStudents: number;
+  participants: number;
+  submittedAttempts: number;
+  averageScore: number;
+  maxScore: number;
+  minScore: number;
+  attempts: {
+    attemptId: number;
+    studentId: number;
+    username: string;
+    attemptNumber: number;
+    status: string;
+    score: number | null;
+    startTime: string;
+    submitTime: string | null;
+  }[];
+}
+
 export interface AttemptStart {
   attemptId: number;
   attemptNumber?: number;

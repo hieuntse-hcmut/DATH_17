@@ -16,11 +16,11 @@ export const useQuizzes = (courseId: number) =>
     enabled: Number.isFinite(courseId),
   });
 
-export const useMyAttempts = (courseId: number) =>
+export const useMyAttempts = (courseId: number, enabled = true) =>
   useQuery({
     queryKey: quizKeys.attempts(courseId),
     queryFn: () => quizApi.myAttempts(courseId),
-    enabled: Number.isFinite(courseId),
+    enabled: enabled && Number.isFinite(courseId),
   });
 
 /**
@@ -31,10 +31,11 @@ export const useStartAttempt = (
   courseId: number,
   quizId: number,
   enabled: boolean,
+  password?: string,
 ) => 
   useQuery({
-    queryKey: quizKeys.attempt(courseId, quizId),
-    queryFn: () => quizApi.start(courseId, quizId),
+    queryKey: [...quizKeys.attempt(courseId, quizId), password],
+    queryFn: () => quizApi.start(courseId, quizId, password),
     enabled: enabled && Number.isFinite(courseId) && Number.isFinite(quizId),
     staleTime: Infinity,
     gcTime: 0,
@@ -61,7 +62,7 @@ export const useSubmitAttempt = (courseId: number, quizId: number) => {
 
 export const useGetQuizByIndex = (courseId: number, quizId: number, enabled?: boolean) => {
   return useQuery({
-    queryKey: ["quizzes", quizId],
+    queryKey: ["quizDetail", courseId, quizId],
     queryFn: () => getQuizByIndex(courseId, quizId),
     enabled: enabled,
   })

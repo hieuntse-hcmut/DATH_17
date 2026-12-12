@@ -25,6 +25,9 @@
     "list": "List view"
   },
   "card": {
+    "manage": "Manage course",
+    "analytics": "Learning Analytics",
+    "totalLessons": "{{count}} lessons",
     "learningSemester": "In progress · Term {{semester}}",
     "completedSemester": "Completed · Term {{semester}}",
     "locked": "No new content yet",

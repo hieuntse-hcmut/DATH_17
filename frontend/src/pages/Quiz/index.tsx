@@ -29,9 +29,11 @@ export default function QuizList() {
   const { t, i18n } = useTranslation("quiz");
   const courseId = Number(useParams().courseId);
   const { data, isLoading, isError } = useQuizzes(courseId);
-  const { data: attempts } = useMyAttempts(courseId);
+  const { data: me } = useMe();
+  const staff = me?.role === "LECTURER" || me?.role === "ADMIN";
+  const { data: attempts } = useMyAttempts(courseId, me?.role === "STUDENT");
   const [openHistory, setOpenHistory] = useState<number | null>(null);
-  const {data: me} = useMe();
+
 
   const fmt = (iso: string) =>
     new Intl.DateTimeFormat(i18n.language, {
@@ -113,14 +115,28 @@ export default function QuizList() {
                     )}
                   </dl>
                 </div>
-                {me?.role === "LECTURER" ? (
+                {staff ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Link
+                      to={`/courses/${courseId}/quizzes/${q.id}/questions`}
+                      className="rounded-lg border border-border px-4 py-2.5 text-sm text-link"
+                    >
+                      {t("edit.bank", "Ngân hàng câu hỏi")}
+                    </Link>
+                    <Link
+                      to={`/courses/${courseId}/quizzes/${q.id}/statistics`}
+                      className="rounded-lg border border-border px-4 py-2.5 text-sm text-link"
+                    >
+                      {t("stats.title", "Thống kê")}
+                    </Link>
                   <Link
                     to={`/courses/${courseId}/quizzes/${q.id}?edit`}
                     className="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover"
                   >
                     <FontAwesomeIcon icon={faPlay} />
-                    {t("list.edit")}
+                    {q.status === "DRAFT" ? t("list.edit") : t("list.view", "Xem")}
                   </Link>
+                  </div>
                 ) : (state !== "open" ? (
                       <span className="shrink-0 rounded-lg bg-surface-muted px-5 py-2.5 text-center text-sm text-fg-subtle">
                         {state === "closed" ? t("list.closed") : t("list.notOpen")}
@@ -195,7 +211,7 @@ export default function QuizList() {
         })}
       </ul>
       {
-        me?.role === "LECTURER" && (
+        staff && (
           <Link to={`/courses/${courseId}/quizzes/new`} className="flex justify-center w-full cursor-pointer rounded-xl border border-dashed border-border px-3 py-2 text-sm text-link hover:bg-surface">
             {t("edit.addNewQuiz")}
           </Link>

@@ -2,11 +2,12 @@ import { useTranslation } from "react-i18next";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
     faArrowRight,
+    faChartLine,
     faCircleInfo,
     faGraduationCap,
 } from "@fortawesome/free-solid-svg-icons";
 import type { CourseCardProps } from "../services/myCourses.type";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 
 const GRADIENTS = [
     "from-indigo-500 to-violet-600",
@@ -20,12 +21,16 @@ const pickGradient = (id: number) => {
     return GRADIENTS[index];
 };
 
-export default function CourseCard({ course, layout }: Readonly<CourseCardProps>) {
+export default function CourseCard({
+    course,
+    layout,
+    showAnalytics = false,
+}: Readonly<CourseCardProps>) {
     const { t } = useTranslation("myCourses");
     const navigate = useNavigate();
     const goToCourse = () => navigate(`/courses/${course.id}/lessons`);
     const isGrid = layout === "grid";
-    const percent = course.progressPercent
+    const percent = course.progressPercent ?? 0;
 
     // const locale = i18n.language?.startsWith("vi") ? "vi-VN" : "en-US";
 
@@ -85,51 +90,58 @@ export default function CourseCard({ course, layout }: Readonly<CourseCardProps>
                 </div>
 
                 {/* Progress */}
-                <div className="rounded-lg bg-surface-muted px-3 py-2">
-                    <div className="flex items-center justify-between text-xs">
-                        <span className="font-medium text-fg-muted">
-                            {t("card.progress")}
-                            {!isGrid && (
-                                <span className="ml-1 text-fg-subtle">
-                                    (
-                                    {t("card.lessonsCount", {
-                                        done: course.completeLesson,
-                                        total: course.totalLesson,
-                                    })}
-                                    )
-                                </span>
-                            )}
-                        </span>
-                        <span
-                            className={`font-bold ${isLocked ? "text-amber-500" : "text-primary"}`}
-                        >
-                            {percent}%
-                            {isGrid && (
-                                <span className="ml-1 font-normal text-fg-subtle">
-                                    ({course.completeLesson}/{course.totalLesson})
-                                </span>
-                            )}
-                        </span>
-                    </div>
-                    <div
-                        role="progress"
-                        aria-valuenow={percent}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border"
-                    >
+                {showAnalytics ? (
+                    <p className="text-sm text-fg-muted">
+                        {t("card.totalLessons", { count: course.totalLesson ?? 0 })}
+                    </p>
+                ) : (
+                    <div className="rounded-lg bg-surface-muted px-3 py-2">
+                        <div className="flex items-center justify-between text-xs">
+                            <span className="font-medium text-fg-muted">
+                                {t("card.progress")}
+                                {!isGrid && (
+                                    <span className="ml-1 text-fg-subtle">
+                                        (
+                                        {t("card.lessonsCount", {
+                                            done: course.completeLesson,
+                                            total: course.totalLesson,
+                                        })}
+                                        )
+                                    </span>
+                                )}
+                            </span>
+                            <span
+                                className={`font-bold ${isLocked ? "text-amber-500" : "text-primary"}`}
+                            >
+                                {percent}%
+                                {isGrid && (
+                                    <span className="ml-1 font-normal text-fg-subtle">
+                                        ({course.completeLesson}/{course.totalLesson})
+                                    </span>
+                                )}
+                            </span>
+                        </div>
                         <div
-                            className={`h-full rounded-full ${
-                                isCompleted
-                                    ? "bg-tertiary"
-                                    : isLocked
-                                      ? "bg-amber-500"
-                                      : "bg-primary"
-                            }`}
-                            style={{ width: `${percent}%` }}
-                        />
+                            role="progress"
+                            aria-valuenow={percent}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border"
+                        >
+                            <div
+                                className={`h-full rounded-full ${
+                                    isCompleted
+                                        ? "bg-tertiary"
+                                        : isLocked
+                                          ? "bg-amber-500"
+                                          : "bg-primary"
+                                }`}
+                                style={{ width: `${percent}%` }}
+                            />
+                        </div>
                     </div>
-                </div>
+
+                )}
 
                 {/* Next lesson / unlock plan */}
                 {/* {course.status === "in_progress" && course.nextLesson && (
@@ -187,7 +199,7 @@ export default function CourseCard({ course, layout }: Readonly<CourseCardProps>
                 )} */}
 
                 {/* CTA */}
-                <div className="mt-auto">
+                <div className="mt-auto flex flex-col gap-2">
                     {isLocked ? (
                         <button
                             type="button"
@@ -210,13 +222,22 @@ export default function CourseCard({ course, layout }: Readonly<CourseCardProps>
                                     : "bg-primary text-on-primary hover:bg-primary-hover"
                             }`}
                         >
-                            {t(isCompleted ? "card.review" : "card.continue")}
+                            {t(showAnalytics ? "card.manage" : isCompleted ? "card.review" : "card.continue")}
                             <FontAwesomeIcon
                                 icon={faArrowRight}
                                 className="text-[16px]"
                                 aria-hidden
                             />
                         </button>
+                    )}
+                    {showAnalytics && (
+                        <Link
+                            to={`/courses/${course.id}/analytics`}
+                            className="flex w-full items-center justify-center gap-2 rounded-lg border border-primary px-4 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary-soft focus-visible:outline-2 focus-visible:outline-primary"
+                        >
+                            <FontAwesomeIcon icon={faChartLine} aria-hidden />
+                            {t("card.analytics")}
+                        </Link>
                     )}
                 </div>
             </div>

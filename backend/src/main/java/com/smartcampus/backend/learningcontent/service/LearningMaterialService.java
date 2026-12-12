@@ -61,7 +61,7 @@ public class LearningMaterialService {
                 courseId, currentUser
         );
 
-        requireLesson(courseId, chapterId, lessonId);
+        Lesson lesson = requireLesson(courseId, chapterId, lessonId);
 
         LearningMaterial material = new LearningMaterial(
                 lessonId,
@@ -70,6 +70,7 @@ public class LearningMaterialService {
                 request.fileType().trim()
         );
 
+        saveVideoLength(lesson, request.fileType(), request.totalLength());
         return toResponse(materialRepository.save(material));
     }
 
@@ -86,7 +87,7 @@ public class LearningMaterialService {
                 courseId, currentUser
         );
 
-        requireLesson(courseId, chapterId, lessonId);
+        Lesson lesson = requireLesson(courseId, chapterId, lessonId);
 
         LearningMaterial material =
                 requireMaterial(lessonId, materialId);
@@ -97,6 +98,7 @@ public class LearningMaterialService {
                 request.fileType().trim()
         );
 
+        saveVideoLength(lesson, request.fileType(), request.totalLength());
         return toResponse(material);
     }
 
@@ -118,6 +120,12 @@ public class LearningMaterialService {
                 requireMaterial(lessonId, materialId);
 
         materialRepository.delete(material);
+    }
+
+    private void saveVideoLength(Lesson lesson, String fileType, Integer totalLength) {
+        if ("VIDEO".equalsIgnoreCase(fileType.trim()) && totalLength != null) {
+            lesson.update(lesson.getTitle(), lesson.getOrderIndex(), totalLength);
+        }
     }
 
     private Lesson requireLesson(

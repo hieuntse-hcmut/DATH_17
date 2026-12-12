@@ -9,7 +9,10 @@ import MaterialsTab from "./components/MaterialsTab";
 import VideoPlayer from "./components/VideoPlayer";
 import { useCourseTocWithProgress } from "./services/useCourseProgress";
 import { useGetCourse, useGetMaterials } from "./services/courseDetail.query";
-import { usePostCompleteLesson } from "./services/courseDetail.mutation";
+import { postCompleteLesson, putLesson } from "./services/courseDetail.api";
+import { useQueryClient } from "@tanstack/react-query";
+import { putApi } from "~/config/axiosClient";
+import type { IPostCompleteLesson } from "./services/courseDetail.type";
 import { getSentPosition, saveProgress } from "./services/progress.api";
 import { isVideoMaterial } from "./services/material.util";
 import { useMe } from "~/services/me.query";
@@ -30,7 +33,10 @@ export default function CourseDetailPage() {
     // --- State (phải khai báo trước mọi early return) ---
     const [tocOpen, setTocOpen] = useState(false);
     const [completedIds, setCompletedIds] = useState<Set<number>>(new Set());
-    const { mutate: completeLesson } = usePostCompleteLesson();
+    const queryClient = useQueryClient();
+    const [completionPending, setCompletionPending] = useState(false);
+    const [completionError, setCompletionError] = useState("");
+    const syncingVideoLengths = useRef(new Set<number>());
 
     const chapters = data?.chapters;
     const progressSummary = data?.progressSummary; // undefined với non-student
@@ -131,9 +137,43 @@ export default function CourseDetailPage() {
         />
     );
 
-    const handleUnderstood = () => {
-        completeLesson(current.id);
-        setCompletedIds((prev) => new Set(prev).add(current.id));
+    const refreshProgress = () =>
+        queryClient.invalidateQueries({ queryKey: ["course-progress", courseId] });
+
+    const handleUnderstood = async () => {
+        if (!isStudent || materialsLoading || completionPending) return;
+
+        setCompletionPending(true);
+        setCompletionError("");
+        try {
+            const isPdf = materials?.some((material) =>
+                material.fileType?.toUpperCase() === "PDF"
+                || (material.fileType?.toUpperCase() === "DOCUMENT"
+                    && (current.totalLength ?? 0) > 0),
+            );
+            let result: IPostCompleteLesson;
+            if (isPdf) {
+                if (!current.totalLength || current.totalLength <= 0) {
+                    throw new Error("PDF page count is not configured.");
+                }
+                result = await putApi<IPostCompleteLesson>(
+                    `/lessons/${current.id}/progress`,
+                    { position: current.totalLength },
+                );
+            } else {
+                result = await postCompleteLesson(current.id);
+            }
+
+            if (!result.completed) {
+                throw new Error("The server has not confirmed completion.");
+            }
+            setCompletedIds((prev) => new Set(prev).add(current.id));
+            await refreshProgress();
+        } catch (error) {
+            setCompletionError(error instanceof Error ? error.message : "Unable to save progress.");
+        } finally {
+            setCompletionPending(false);
+        }
     };
 
     return (
@@ -170,12 +210,31 @@ export default function CourseDetailPage() {
                             )}
                             onOpenToc={() => setTocOpen(true)}
                             onProgress={(p) => {
-                                // Chỉ học viên mới lưu tiến độ xem
-                                if (!isStudent) return;
+                                if (!isStudent) {
+                                    const duration = Math.round(p.duration);
+                                    if ((me?.role === "LECTURER" || me?.role === "ADMIN")
+                                        && courseId && duration > 0 && !current.totalLength
+                                        && !syncingVideoLengths.current.has(current.id)) {
+                                        syncingVideoLengths.current.add(current.id);
+                                        void putLesson(courseId, current.chapterId, current.id, {
+                                            title: current.title,
+                                            orderIndex: current.orderIndex,
+                                            contentType: "VIDEO",
+                                            totalLength: duration,
+                                        }).then(() => queryClient.invalidateQueries({
+                                            queryKey: ["course-toc", courseId],
+                                        })).catch((error: unknown) => {
+                                            syncingVideoLengths.current.delete(current.id);
+                                            setCompletionError(error instanceof Error ? error.message : "Unable to sync video duration.");
+                                        });
+                                    }
+                                    return;
+                                }
                                 const id = current.id;
                                 saveProgress(id, p.furthest, p.duration)
                                     .then((res) => {
                                         if (res?.completed) {
+                                            void refreshProgress();
                                             setCompletedIds((prev) =>
                                                 prev.has(id)
                                                     ? prev
@@ -183,8 +242,8 @@ export default function CourseDetailPage() {
                                             );
                                         }
                                     })
-                                    .catch(() => {
-                                        // lỗi mạng: bỏ qua, 5 giây sau sẽ gửi lại
+                                    .catch((error: unknown) => {
+                                        setCompletionError(error instanceof Error ? error.message : "Unable to save video progress.");
                                     });
                             }}
                         />
@@ -217,10 +276,13 @@ export default function CourseDetailPage() {
 
                         {/* Action bar: cố định đáy ở mobile, nằm cuối card ở desktop */}
                         <div className="fixed inset-x-0 bottom-16 z-20 border-t border-border bg-surface/95 p-3 backdrop-blur md:static md:border-0 md:bg-transparent md:p-0">
+                            {completionError && (
+                                <p role="alert" className="mb-2 text-sm text-red-500">{completionError}</p>
+                            )}
                             <LessonActions
                                 hasPrev={index > 0}
                                 hasNext={index < flat.length - 1}
-                                understood={canUnderstoodClick}
+                                understood={isStudent && !materialsLoading && canUnderstoodClick && !completionPending && !current.completed && !completedIds.has(current.id)}
                                 onPrev={() => goTo(flat[index - 1].id)}
                                 onNext={() => goTo(flat[index + 1].id)}
                                 onUnderstood={handleUnderstood}

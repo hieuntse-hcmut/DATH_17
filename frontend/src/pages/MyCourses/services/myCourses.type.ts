@@ -14,6 +14,7 @@ export interface ICourse {
 export interface CourseCardProps {
     course: ICourse;
     layout: CourseView;
+    showAnalytics?: boolean;
 }
 
 export interface CourseToolbarProps {

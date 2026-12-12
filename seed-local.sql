@@ -1,55 +1,18 @@
--- SMART CAMPUS: REPLACE EXISTING SEED DATA WITH RICH SAMPLE DATA
--- IMPORTANT: Back up the database before running this script.
--- Safety guard: only run when ALL existing users are the three seed_* accounts,
--- or the users table is empty. Any other user causes an immediate error.
--- Does NOT drop tables, schema, or flyway_schema_history.
--- Do not run on production with real users.
-
-DELIMITER $$
-DROP PROCEDURE IF EXISTS assert_only_old_seed_users$$
-CREATE PROCEDURE assert_only_old_seed_users()
-BEGIN
-    IF EXISTS (SELECT 1 FROM users WHERE username NOT IN
-       ('seed_admin', 'seed_lecturer', 'seed_student')) THEN
-        SIGNAL SQLSTATE '45000'
-          SET MESSAGE_TEXT = 'ABORT: Non-seed user exists. No data has been deleted.';
-    END IF;
-END$$
-DELIMITER ;
-CALL assert_only_old_seed_users();
-DROP PROCEDURE assert_only_old_seed_users;
-
+-- Local only. MySQL 8, schema V6. No deletes or password changes.
 SET NAMES utf8mb4;
-SET CHARACTER SET utf8mb4;
-SET FOREIGN_KEY_CHECKS = 0;
-
--- 1. DỌN DẸP DỮ LIỆU CŨ ĐỂ CHẠY LẠI KHÔNG BỊ TRÙNG LẶP
-DELETE FROM attempt_answers       WHERE 1=1;
-DELETE FROM assessment_attempts   WHERE 1=1;
-DELETE FROM assessment_questions  WHERE 1=1;
-DELETE FROM question_options      WHERE 1=1;
-DELETE FROM question_bank         WHERE 1=1;
-DELETE FROM assessments           WHERE 1=1;
-DELETE FROM course_discussions    WHERE 1=1;
-DELETE FROM notifications         WHERE 1=1;
-DELETE FROM learning_activities   WHERE 1=1;
-DELETE FROM learning_progress     WHERE 1=1;
-DELETE FROM learning_materials    WHERE 1=1;
-DELETE FROM lessons               WHERE 1=1;
-DELETE FROM chapters              WHERE 1=1;
-DELETE FROM enrollment_histories  WHERE 1=1;
-DELETE FROM enrollments           WHERE 1=1;
-DELETE FROM course_lecturers      WHERE 1=1;
-DELETE FROM courses               WHERE 1=1;
-DELETE FROM audit_logs            WHERE 1=1;
-DELETE FROM users                 WHERE 1=1;
-
-SET FOREIGN_KEY_CHECKS = 1;
-
--- ============================================================================
--- 2. TÀI KHOẢN NGƯỜI DÙNG (1 Admin, 3 Giảng viên, 10 Sinh viên)
--- Password: "123456"
--- ============================================================================
+CREATE TEMPORARY TABLE seed_guard (ok INT NOT NULL CHECK (ok = 1));
+INSERT INTO seed_guard VALUES (IF(DATABASE()='smart_campus'
+ AND (SELECT COUNT(*) FROM users)=1
+ AND (SELECT COUNT(*) FROM users WHERE username='student01' AND role='STUDENT' AND status='ACTIVE')=1
+ AND (SELECT COUNT(*) FROM courses)=0
+ AND (SELECT COUNT(*) FROM enrollments)=0
+ AND (SELECT COUNT(*) FROM learning_activities)=0
+ AND (SELECT COUNT(*) FROM risk_assessments)=0
+ AND (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='lessons' AND column_name='total_length')=1
+ AND (SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='lessons' AND column_name='content_type')=0,1,0));
+DROP TEMPORARY TABLE seed_guard;
+START TRANSACTION;
+SET @student01 = (SELECT id FROM users WHERE username='student01');
 INSERT INTO users (id, username, password_hash, full_name, email, role, status)
 VALUES
     -- Admin
@@ -61,7 +24,7 @@ VALUES
     (1004, 'lecturer03',     '$2b$10$f5AuQM95woINDr2mnGNR4.vcxxkjF7Oj/RDWyZ51FANIO02jjC0M2', 'Giảng viên 03',          'lecturer03@smartcampus.edu.vn', 'LECTURER', 'ACTIVE'),
 
     -- 10 Sinh viên
-    (1011, 'student01',      '$2b$10$f5AuQM95woINDr2mnGNR4.vcxxkjF7Oj/RDWyZ51FANIO02jjC0M2', 'Sinh viên 01',           'student01@smartcampus.edu.vn',  'STUDENT',  'ACTIVE'),
+
     (1012, 'student02',      '$2b$10$f5AuQM95woINDr2mnGNR4.vcxxkjF7Oj/RDWyZ51FANIO02jjC0M2', 'Sinh viên 02',           'student02@smartcampus.edu.vn',  'STUDENT',  'ACTIVE'),
     (1013, 'student03',      '$2b$10$f5AuQM95woINDr2mnGNR4.vcxxkjF7Oj/RDWyZ51FANIO02jjC0M2', 'Sinh viên 03',           'student03@smartcampus.edu.vn',  'STUDENT',  'ACTIVE'),
     (1014, 'student04',      '$2b$10$f5AuQM95woINDr2mnGNR4.vcxxkjF7Oj/RDWyZ51FANIO02jjC0M2', 'Sinh viên 04',           'student04@smartcampus.edu.vn',  'STUDENT',  'ACTIVE'),
@@ -103,12 +66,13 @@ VALUES
 
 INSERT INTO course_lecturers (course_id, lecturer_id)
 VALUES
-    (101, 1002), -- Giảng viên 01 (lecturer01)
-    (102, 1003), -- Giảng viên 02 (lecturer02)
-    (103, 1004), -- Giảng viên 03 (lecturer03)
-    (104, 1002), -- Giảng viên 01 (lecturer01)
-    (105, 1003), -- Giảng viên 02 (lecturer02)
-    (106, 1004); -- Giảng viên 03 (lecturer03)
+    (101, 1002), -- Thầy Hùng
+    (101, 1004), -- Thầy Minh cùng giảng dạy
+    (102, 1003), -- Cô Lan
+    (103, 1004), -- Thầy Minh
+    (104, 1002), -- Thầy Hùng
+    (105, 1003), -- Cô Lan
+    (106, 1004); -- Thầy Minh
 
 -- ============================================================================
 -- 4. CHƯƠNG MỤC (CHAPTERS)
@@ -203,29 +167,29 @@ VALUES
 INSERT INTO enrollments (id, student_id, course_id, status, enrolled_at)
 VALUES
     -- Khóa 101 (Web Spring Boot & React): 8 sinh viên đăng ký học
-    (501, 1011, 101, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 7 DAY),
-    (502, 1012, 101, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 6 DAY),
-    (503, 1013, 101, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 5 DAY),
+    (501, @student01, 101, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 7 DAY),
+    (502, 1012, 101, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 20 DAY),
+    (503, 1013, 101, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 20 DAY),
     (504, 1014, 101, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 4 DAY),
     (505, 1015, 101, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 3 DAY),
     (506, 1016, 101, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 2 DAY),
     (507, 1017, 101, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 1 DAY),
-    (508, 1018, 101, 'ACTIVE', CURRENT_TIMESTAMP),
+    (508, 1018, 101, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 30 DAY),
 
     -- Khóa 102 (DSA): 4 sinh viên
-    (509, 1011, 102, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 10 DAY),
+    (509, @student01, 102, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 10 DAY),
     (510, 1013, 102, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 8 DAY),
     (511, 1019, 102, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 5 DAY),
     (512, 1020, 102, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 2 DAY),
 
     -- Khóa 103 (Microservices): 3 sinh viên
-    (513, 1011, 103, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 14 DAY),
+    (513, @student01, 103, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 14 DAY),
     (514, 1014, 103, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 12 DAY),
     (515, 1015, 103, 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL 3 DAY);
 
 INSERT INTO enrollment_histories (enrollment_id, previous_status, new_status, changed_by, reason)
 VALUES
-    (501, NULL, 'ACTIVE', 1011, 'Học viên tự đăng ký khóa học'),
+    (501, NULL, 'ACTIVE', @student01, 'Học viên tự đăng ký khóa học'),
     (502, NULL, 'ACTIVE', 1012, 'Học viên tự đăng ký khóa học'),
     (503, NULL, 'ACTIVE', 1013, 'Học viên tự đăng ký khóa học'),
     (504, NULL, 'ACTIVE', 1014, 'Học viên tự đăng ký khóa học'),
@@ -233,32 +197,32 @@ VALUES
     (506, NULL, 'ACTIVE', 1016, 'Học viên tự đăng ký khóa học'),
     (507, NULL, 'ACTIVE', 1017, 'Học viên tự đăng ký khóa học'),
     (508, NULL, 'ACTIVE', 1018, 'Học viên tự đăng ký khóa học'),
-    (509, NULL, 'ACTIVE', 1011, 'Học viên tự đăng ký khóa học'),
+    (509, NULL, 'ACTIVE', @student01, 'Học viên tự đăng ký khóa học'),
     (510, NULL, 'ACTIVE', 1013, 'Học viên tự đăng ký khóa học'),
     (511, NULL, 'ACTIVE', 1019, 'Học viên tự đăng ký khóa học'),
     (512, NULL, 'ACTIVE', 1020, 'Học viên tự đăng ký khóa học'),
-    (513, NULL, 'ACTIVE', 1011, 'Học viên tự đăng ký khóa học'),
+    (513, NULL, 'ACTIVE', @student01, 'Học viên tự đăng ký khóa học'),
     (514, NULL, 'ACTIVE', 1014, 'Học viên tự đăng ký khóa học'),
     (515, NULL, 'ACTIVE', 1015, 'Học viên tự đăng ký khóa học');
 
 -- ============================================================================
 -- 8. TIẾN ĐỘ HỌC TẬP (LEARNING PROGRESS & ACTIVITIES)
--- Tạo sẵn tiến độ mẫu cho học viên 1011 (Nguyễn Thành Đạt)
+-- Tạo sẵn tiến độ mẫu cho học viên @student01 (Nguyễn Thành Đạt)
 -- ============================================================================
 INSERT INTO learning_progress (student_id, lesson_id, is_completed, last_position)
 VALUES
     -- Đạt đã xem bài 302 (Text) hoàn thành
-    (1011, 302, TRUE, 0),
+    (@student01, 302, TRUE, 0),
     -- Đạt đã đọc xong bài 303 (PDF 15 trang)
-    (1011, 303, TRUE, 15),
+    (@student01, 303, TRUE, 15),
     -- Bài 301 chưa hoàn thành (đang ở giây 45)
-    (1011, 301, FALSE, 45);
+    (@student01, 301, FALSE, 45);
 
 INSERT INTO learning_activities (student_id, lesson_id, event_type, current_position, total_length, created_at)
 VALUES
-    (1011, 301, 'LESSON_PROGRESS', 45, NULL, CURRENT_TIMESTAMP - INTERVAL 2 HOUR),
-    (1011, 302, 'LESSON_COMPLETED', 0, NULL, CURRENT_TIMESTAMP - INTERVAL 1 DAY),
-    (1011, 303, 'LESSON_COMPLETED', 15, 15, CURRENT_TIMESTAMP - INTERVAL 12 HOUR);
+    (@student01, 301, 'LESSON_PROGRESS', 45, NULL, CURRENT_TIMESTAMP - INTERVAL 2 HOUR),
+    (@student01, 302, 'LESSON_COMPLETED', 0, NULL, CURRENT_TIMESTAMP - INTERVAL 1 DAY),
+    (@student01, 303, 'LESSON_COMPLETED', 15, 15, CURRENT_TIMESTAMP - INTERVAL 12 HOUR);
 
 -- ============================================================================
 -- 9. NGÂN HÀNG CÂU HỎI & BÀI THI TRẮC NGHIỆM (ASSESSMENT & QUESTIONS)
@@ -266,7 +230,7 @@ VALUES
 INSERT INTO assessments (id, course_id, title, status, start_time, end_time, duration_minutes, max_attempts)
 VALUES
     (601, 101, 'Bài kiểm tra trắc nghiệm: Tổng quan Spring Boot & React', 
-     'PUBLISHED', CURRENT_TIMESTAMP - INTERVAL 1 DAY, CURRENT_TIMESTAMP + INTERVAL 30 DAY, 15, 3);
+     'PUBLISHED', CURRENT_TIMESTAMP - INTERVAL 30 DAY, CURRENT_TIMESTAMP + INTERVAL 30 DAY, 15, 3);
 
 INSERT INTO question_bank (id, course_id, content, question_type)
 VALUES
@@ -302,7 +266,7 @@ VALUES
 -- ============================================================================
 INSERT INTO course_discussions (id, course_id, author_id, parent_id, content, is_deleted)
 VALUES
-    (801, 101, 1011, NULL, 'Thưa thầy, em xem clip bài 1.1 đến 90% thì hệ thống tự động tick xanh hoàn thành rồi ạ. Rất mượt!', FALSE),
+    (801, 101, @student01, NULL, 'Thưa thầy, em xem clip bài 1.1 đến 90% thì hệ thống tự động tick xanh hoàn thành rồi ạ. Rất mượt!', FALSE),
     (802, 101, 1002, 801,  'Tuyệt vời em nhé! Hãy tiếp tục với bài 1.2 cài đặt môi trường và làm bài Quiz Chương 1.', FALSE),
     (803, 101, 1012, NULL, 'Khóa học thiết kế lộ trình rất rõ ràng, tài liệu PDF đọc rất dễ hiểu.', FALSE);
 
@@ -311,16 +275,34 @@ VALUES
 -- ============================================================================
 INSERT INTO notifications (recipient_id, type, title, message, link, is_read)
 VALUES
-    (1011, 'NEW_CONTENT', 'Khóa học mới đã sẵn sàng', 
+    (@student01, 'NEW_CONTENT', 'Khóa học mới đã sẵn sàng', 
      'Chào mừng bạn đến với khóa học Lập trình Web với Spring Boot & React. Hãy bắt đầu bài học đầu tiên ngay!', 
-     '/courses/101/lessons', FALSE),
-    (1011, 'NEW_CONTENT', 'Bài kiểm tra trắc nghiệm mở', 
+     '/courses/101', FALSE),
+    (@student01, 'NEW_CONTENT', 'Bài kiểm tra trắc nghiệm mở', 
      'Bài kiểm tra Chương 1 đã mở, thời lượng 15 phút.', 
-     '/courses/101/quizzes/601', FALSE),
+     '/quiz?courseId=101&assessmentId=601', FALSE),
     (1002, 'SYSTEM', 'Sinh viên mới tham gia khóa học', 
      'Sinh viên 01 (student01) vừa đăng ký vào khóa học của bạn.', 
-     '/courses/101/lessons', TRUE);
+     '/courses/101', TRUE);
 
 -- ============================================================================
--- HOÀN TẤT NẠP DỮ LIỆU MẪU
--- ============================================================================
+
+-- Synthetic AL profiles: low, medium, high, and insufficient data.
+INSERT INTO learning_progress (student_id, lesson_id, is_completed, last_position)
+VALUES (1012,301,TRUE,0),(1012,302,TRUE,0),(1012,303,TRUE,15),
+       (1012,304,TRUE,0),(1012,305,TRUE,0),
+       (1013,301,TRUE,0),(1013,302,TRUE,0),(1013,303,TRUE,15),
+       (1018,301,FALSE,10);
+INSERT INTO learning_activities (student_id, lesson_id, event_type, current_position, total_length, created_at)
+VALUES (1012,301,'LESSON_COMPLETED',0,NULL,NOW()-INTERVAL 1 DAY),
+       (1012,305,'LESSON_COMPLETED',0,NULL,NOW()),
+       (1013,301,'LESSON_COMPLETED',0,NULL,NOW()-INTERVAL 8 DAY),
+       (1013,303,'LESSON_COMPLETED',15,15,NOW()-INTERVAL 7 DAY),
+       (1018,301,'LESSON_PROGRESS',5,NULL,NOW()-INTERVAL 16 DAY),
+       (1018,301,'LESSON_PROGRESS',10,NULL,NOW()-INTERVAL 15 DAY);
+INSERT INTO assessment_attempts (assessment_id, student_id, attempt_number, start_time, submit_time, score, status)
+VALUES (601,1012,1,NOW()-INTERVAL 1 DAY,NOW()-INTERVAL 1 DAY+INTERVAL 5 MINUTE,10,'GRADED'),
+       (601,1013,1,NOW()-INTERVAL 7 DAY,NOW()-INTERVAL 7 DAY+INTERVAL 5 MINUTE,6.5,'GRADED'),
+       (601,1018,1,NOW()-INTERVAL 15 DAY,NOW()-INTERVAL 15 DAY+INTERVAL 5 MINUTE,0,'GRADED');
+COMMIT;
+SELECT username, role, status FROM users ORDER BY id;

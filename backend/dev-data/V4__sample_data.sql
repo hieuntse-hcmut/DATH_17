@@ -99,17 +99,17 @@ INSERT INTO enrollment_histories (id, enrollment_id, previous_status, new_status
 -- ============================================================
 -- 8. lessons
 -- ============================================================
-INSERT INTO lessons (id, chapter_id, title, content_type, order_index) VALUES
-(1,  1, 'Bài 1: Cài đặt JDK và IDE',            'VIDEO',    0),
-(2,  1, 'Bài 2: Biến và kiểu dữ liệu',          'VIDEO',    1),
-(3,  2, 'Bài 3: Lớp và đối tượng',              'DOCUMENT', 0),
-(4,  3, 'Bài 1: Khái niệm bảng và khóa',        'VIDEO',    0),
-(5,  3, 'Bài 2: Chuẩn hóa dữ liệu',             'DOCUMENT', 1),
-(6,  4, 'Bài 3: Truy vấn SELECT',               'VIDEO',    0),
-(7,  5, 'Bài 1: Cấu trúc Stack',                'VIDEO',    0),
-(8,  5, 'Bài 2: Cấu trúc Queue',                'DOCUMENT', 1),
-(9,  6, 'Bài 3: Tìm kiếm nhị phân',             'VIDEO',    0),
-(10, 7, 'Bài 1: Machine Learning là gì?',       'DOCUMENT', 0);
+INSERT INTO lessons (id, chapter_id, title, order_index) VALUES
+(1,  1, 'Bài 1: Cài đặt JDK và IDE', 0),
+(2,  1, 'Bài 2: Biến và kiểu dữ liệu', 1),
+(3,  2, 'Bài 3: Lớp và đối tượng', 0),
+(4,  3, 'Bài 1: Khái niệm bảng và khóa', 0),
+(5,  3, 'Bài 2: Chuẩn hóa dữ liệu', 1),
+(6,  4, 'Bài 3: Truy vấn SELECT', 0),
+(7,  5, 'Bài 1: Cấu trúc Stack', 0),
+(8,  5, 'Bài 2: Cấu trúc Queue', 1),
+(9,  6, 'Bài 3: Tìm kiếm nhị phân', 0),
+(10, 7, 'Bài 1: Machine Learning là gì?', 0);
 
 -- ============================================================
 -- 9. learning_materials

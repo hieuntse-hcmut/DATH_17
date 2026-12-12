@@ -11,14 +11,18 @@
     "start": "Start quiz",
     "notOpen": "Not open yet",
     "closed": "Closed",
-    "status": { "DRAFT": "Draft", "PUBLISHED": "Open" },
+    "status": {
+      "DRAFT": "Draft",
+      "PUBLISHED": "Open"
+    },
     "backToCourse": "Back to course",
     "history": "Attempt history",
     "hideHistory": "Hide history",
     "attemptsUsed": "{{used}}/{{max}} attempts used",
     "continue": "Continue quiz",
     "noAttemptsLeft": "No attempts left",
-    "edit": "Edit"
+    "edit": "Edit",
+    "view": "View"
   },
   "attempt": {
     "windowTitle": "Take quiz",
@@ -36,7 +40,11 @@
     "timeLeft": "Time left",
     "submitError": "Couldn't submit. Please try again.",
     "retry": "Retry",
-    "submitting": "Submitting…"
+    "submitting": "Submitting…",
+    "selectAll": "Select all correct answers",
+    "saveAndExit": "Save and exit",
+    "saving": "Saving…",
+    "saveFailed": "Unable to save to the server. A local draft is retained; please retry."
   },
   "palette": {
     "title": "Questions ({{total}})",
@@ -65,10 +73,10 @@
   "intro": {
     "start": "Start / continue quiz",
     "rules": "Notes",
-    "ruleFullscreen": "The quiz runs in fullscreen and you must submit to leave it.",
+    "ruleFullscreen": "The quiz may open fullscreen. You can save and leave without submitting.",
     "ruleTimer": "The timer runs on the server: reloading the page does not restart it.",
-    "ruleLeave": "Don't use the browser Back/Forward buttons during the quiz.",
-    "ruleAuto": "Your answers are submitted automatically when time runs out.",
+    "ruleLeave": "You can resume while time remains; the timer does not pause.",
+    "ruleAuto": "Answers are saved automatically. When time runs out, saved answers are graded.",
     "noLimit": "No time limit"
   },
   "fullscreen": {
@@ -110,6 +118,49 @@
     "publish": "Publish",
     "errSave": "Couldn't save the quiz. Please try again.",
     "errSaveAlert": "Something went wrong. You may have forgotten to mark a correct answer.",
-    "publishSuccess": "Quiz published successfully."
+    "publishSuccess": "Quiz published successfully.",
+    "bank": "Question bank",
+    "selectBank": "Choose a question",
+    "password": "Quiz password (leave blank to keep)",
+    "shuffleQuestions": "Shuffle question order",
+    "searchQuestions": "Search questions",
+    "confirmDelete": "Delete unused question?",
+    "addQuestion": "Create question",
+    "editQuestion": "Edit question",
+    "questionType": "Question type",
+    "singleChoice": "Single choice",
+    "multipleChoice": "Multiple choice",
+    "trueFalse": "True / False",
+    "removePassword": "Remove password requirement",
+    "publishedReadOnly": "Published quizzes are read-only."
+  },
+  "stats": {
+    "title": "Quiz statistics",
+    "enrolled": "Enrolled students",
+    "participants": "Participants",
+    "submissions": "Graded attempts",
+    "average": "Average score",
+    "highest": "Highest score",
+    "lowest": "Lowest score",
+    "empty": "No attempts yet",
+    "student": "Student",
+    "attempt": "Attempt",
+    "status": "Status",
+    "score": "Score",
+    "submitted": "Submitted",
+    "description": "Scores and time spent on every student attempt.",
+    "attemptHistory": "Attempt records",
+    "started": "Started at",
+    "elapsed": "Time spent",
+    "export": "Export CSV",
+    "search": "Search student username",
+    "filter": "Status filter",
+    "all": "All attempts",
+    "finished": "Submitted",
+    "inProgress": "In progress",
+    "loading": "Loading statistics…",
+    "loadError": "Could not load statistics",
+    "retry": "Retry",
+    "rows": "Showing {{count}} attempts"
   }
 }

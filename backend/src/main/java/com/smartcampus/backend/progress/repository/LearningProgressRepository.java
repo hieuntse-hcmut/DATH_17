@@ -51,7 +51,14 @@ public interface LearningProgressRepository extends JpaRepository<LearningProgre
     @Query(value = """
             SELECT l.id                AS lessonId,
                    l.title             AS lessonTitle,
-                   l.content_type      AS contentType,
+                   CASE
+                       WHEN EXISTS (SELECT 1 FROM learning_materials m
+                                    WHERE m.lesson_id = l.id AND UPPER(m.file_type) = 'VIDEO') THEN 'VIDEO'
+                       WHEN EXISTS (SELECT 1 FROM learning_materials m
+                                    WHERE m.lesson_id = l.id AND (UPPER(m.file_type) = 'PDF'
+                                        OR (UPPER(m.file_type) = 'DOCUMENT' AND l.total_length > 0))) THEN 'PDF'
+                       ELSE 'TEXT'
+                   END AS contentType,
                    c.id                AS courseId,
                    c.title             AS courseTitle,
                    c.publication_state AS publicationState,
@@ -98,7 +105,14 @@ public interface LearningProgressRepository extends JpaRepository<LearningProgre
     @Query(value = """
             SELECT l.id              AS lessonId,
                    l.title           AS lessonTitle,
-                   l.content_type    AS contentType,
+                   CASE
+                       WHEN EXISTS (SELECT 1 FROM learning_materials m
+                                    WHERE m.lesson_id = l.id AND UPPER(m.file_type) = 'VIDEO') THEN 'VIDEO'
+                       WHEN EXISTS (SELECT 1 FROM learning_materials m
+                                    WHERE m.lesson_id = l.id AND (UPPER(m.file_type) = 'PDF'
+                                        OR (UPPER(m.file_type) = 'DOCUMENT' AND l.total_length > 0))) THEN 'PDF'
+                       ELSE 'TEXT'
+                   END AS contentType,
                    ch.id             AS chapterId,
                    ch.title          AS chapterTitle,
                    CAST(COALESCE(lp.is_completed, 0) AS SIGNED) AS completed,
