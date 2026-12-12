@@ -1,11 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
-import { getEnrollMe } from "./home.api";
-import type { Enrollment } from "./home.type";
+import {
+    getCourseProgress,
+    getManagedCourses,
+    getStudentCourses,
+} from "./home.api";
 
-export const useGetEnrollMe = (options?: any) => {
-    return useQuery<Enrollment[]>({
-        queryKey: ["enroll-me"],
-        queryFn: () => getEnrollMe(),
-        ...options,
+export const useDashboardCourses = (role?: string) =>
+    useQuery({
+        queryKey: ["dashboard-courses", role],
+        queryFn: () => role === "STUDENT"
+            ? getStudentCourses()
+            : getManagedCourses(),
+        enabled: role === "STUDENT" || role === "LECTURER" || role === "ADMIN",
     });
-};
+
+export const useDashboardProgress = (courseId?: number, role?: string) =>
+    useQuery({
+        queryKey: ["dashboard-progress", courseId],
+        queryFn: () => getCourseProgress(courseId!),
+        enabled: role === "STUDENT" && courseId != null,
+    });

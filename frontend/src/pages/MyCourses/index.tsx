@@ -1,8 +1,8 @@
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useMe } from "~/services/me.query";
 import { useQuery } from "@tanstack/react-query";
 import { getApi } from "~/config/axiosClient";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faChevronRight } from "@fortawesome/free-solid-svg-icons";
@@ -55,7 +55,12 @@ export default function MyCoursesPage() {
     });
 
     const [tab, setTab] = useState<CourseTab>("learning");
-    const [keyword, setKeyword] = useState("");
+    const [searchParams] = useSearchParams();
+    const [keyword, setKeyword] = useState(() => searchParams.get("search") ?? "");
+
+    useEffect(() => {
+        setKeyword(searchParams.get("search") ?? "");
+    }, [searchParams]);
     const [sort, setSort] = useState<CourseSort>("name");
     const [view, setView] = useState<CourseView>("grid");
 

@@ -1,6 +1,11 @@
 import { getApi } from "~/config/axiosClient";
-import type { Enrollment } from "./home.type";
+import type { CourseProgress, DashboardCourse } from "./home.type";
 
-export const getEnrollMe = () => {
-    return getApi<Enrollment[]>("/enrollments/me");
-};
+export const getStudentCourses = () =>
+    getApi<DashboardCourse[]>("/progress/me");
+
+export const getManagedCourses = () =>
+    getApi<DashboardCourse[]>("/analytics/courses");
+
+export const getCourseProgress = (courseId: number) =>
+    getApi<CourseProgress>(`/courses/${courseId}/progress/me`);
