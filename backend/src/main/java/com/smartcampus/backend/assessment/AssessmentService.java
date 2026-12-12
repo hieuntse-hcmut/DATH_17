@@ -5,7 +5,9 @@ import com.smartcampus.backend.common.security.CourseAccess;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.LocalDateTime;
+import java.math.BigDecimal;
 import java.util.HashSet;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import java.util.List;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
@@ -19,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class AssessmentService {
     private final JdbcTemplate jdbc;
     private final CourseAccess access;
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     public AssessmentService(JdbcTemplate jdbc, CourseAccess access) {
         this.jdbc = jdbc;
@@ -68,9 +71,85 @@ public class AssessmentService {
                 question(rs.getLong(1), true), courseId);
     }
 
+    /** A quiz owns its question collection; unrelated course questions are not exposed here. */
+    public List<QuestionView> quizQuestions(Long courseId, Long quizId) {
+        access.requireStaff(courseId);
+        summary(courseId, quizId);
+        return jdbc.query("""
+                SELECT question_id FROM assessment_questions
+                WHERE assessment_id = ? ORDER BY order_index
+                """, (rs, row) -> question(rs.getLong("question_id"), true), quizId);
+    }
+
+    private void requireDraft(Long courseId, Long quizId) {
+        access.requireStaff(courseId);
+        if (!"DRAFT".equals(summary(courseId, quizId).status())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Questions can only be changed in a draft quiz");
+        }
+    }
+
+    private void requireQuizQuestion(Long quizId, Long questionId) {
+        Integer count = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM assessment_questions
+                WHERE assessment_id = ? AND question_id = ?
+                """, Integer.class, quizId, questionId);
+        if (count == null || count == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Question not found in quiz");
+        }
+    }
+
+    @Transactional
+    public QuestionView createQuizQuestion(Long courseId, Long quizId, QuestionInput input) {
+        requireDraft(courseId, quizId);
+        validateQuestion(input);
+        Long questionId = insert("""
+                INSERT INTO question_bank (course_id, content, question_type) VALUES (?, ?, ?)
+                """, courseId, input.content().trim(), input.type());
+        insertOptions(questionId, input.options());
+        Integer nextIndex = jdbc.queryForObject("""
+                SELECT COALESCE(MAX(order_index), -1) + 1 FROM assessment_questions
+                WHERE assessment_id = ?
+                """, Integer.class, quizId);
+        jdbc.update("""
+                INSERT INTO assessment_questions (assessment_id, question_id, order_index, points)
+                VALUES (?, ?, ?, 1)
+                """, quizId, questionId, nextIndex);
+        return question(questionId, true);
+    }
+
+    @Transactional
+    public QuestionView updateQuizQuestion(Long courseId, Long quizId, Long questionId,
+                                           QuestionInput input) {
+        requireDraft(courseId, quizId);
+        requireQuizQuestion(quizId, questionId);
+        validateQuestion(input);
+        // Clone-on-edit: never mutate a question reused by another quiz.
+        Long newId = insert("""
+                INSERT INTO question_bank (course_id, content, question_type) VALUES (?, ?, ?)
+                """, courseId, input.content().trim(), input.type());
+        insertOptions(newId, input.options());
+        jdbc.update("""
+                UPDATE assessment_questions SET question_id = ?
+                WHERE assessment_id = ? AND question_id = ?
+                """, newId, quizId, questionId);
+        return question(newId, true);
+    }
+
+    @Transactional
+    public void deleteQuizQuestion(Long courseId, Long quizId, Long questionId) {
+        requireDraft(courseId, quizId);
+        requireQuizQuestion(quizId, questionId);
+        jdbc.update("""
+                DELETE FROM assessment_questions WHERE assessment_id = ? AND question_id = ?
+                """, quizId, questionId);
+        // Preserve immutable source questions and all other quiz associations.
+    }
+
     @Transactional
     public QuizView createQuiz(Long courseId, QuizInput input) {
         access.requireStaff(courseId);
+        validateQuiz(courseId, input);
         if (input.startTime() != null && input.endTime() != null
                 && !input.endTime().isAfter(input.startTime())) badRequest("End time must be after start time");
         Set<Long> ids = new HashSet<>();
@@ -79,10 +158,12 @@ public class AssessmentService {
             requireQuestionCourse(courseId, item.questionId());
         }
         Long id = insert("""
-                INSERT INTO assessments (course_id, title, status, start_time, end_time, duration_minutes, max_attempts)
-                VALUES (?, ?, 'DRAFT', ?, ?, ?, ?)
+                INSERT INTO assessments (course_id, title, status, start_time, end_time, duration_minutes,
+                                         max_attempts, password_hash, shuffle_questions)
+                VALUES (?, ?, 'DRAFT', ?, ?, ?, ?, ?, ?)
                 """, courseId, input.title().trim(), input.startTime(), input.endTime(),
-                input.durationMinutes(), input.maxAttempts());
+                input.durationMinutes(), input.maxAttempts(), hashPassword(input.password()),
+                Boolean.TRUE.equals(input.shuffleQuestions()));
         for (int i = 0; i < input.questions().size(); i++) {
             QuizQuestionInput item = input.questions().get(i);
             jdbc.update("""
@@ -93,12 +174,91 @@ public class AssessmentService {
         return quiz(id, true);
     }
 
+    private void validateQuiz(Long courseId, QuizInput input) {
+        if (input.password() != null && input.password().length() > 128) badRequest("Password too long");
+        if (input.questions() == null || input.questions().isEmpty()) badRequest("Quiz must contain questions");
+        for (QuizQuestionInput item : input.questions()) {
+            if (item.points().compareTo(BigDecimal.ZERO) <= 0) badRequest("Points must be positive");
+            requireQuestionCourse(courseId, item.questionId());
+        }
+    }
+
+    private String hashPassword(String password) {
+        return password == null || password.isBlank() ? null : passwordEncoder.encode(password);
+    }
+
+    @Transactional
+    public QuizView updateQuiz(Long courseId, Long quizId, QuizInput input) {
+        access.requireStaff(courseId);
+        QuizSummary current = summary(courseId, quizId);
+        if (!"DRAFT".equals(current.status())) throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Only draft quizzes may be edited");
+        validateQuiz(courseId, input);
+        if (input.startTime() != null && input.endTime() != null
+                && !input.endTime().isAfter(input.startTime())) badRequest("Invalid time window");
+        Set<Long> unique = new HashSet<>();
+        for (QuizQuestionInput question : input.questions()) {
+            if (!unique.add(question.questionId())) badRequest("Duplicate question");
+        }
+        jdbc.update("""
+                UPDATE assessments SET title = ?, start_time = ?, end_time = ?, duration_minutes = ?,
+                max_attempts = ?, shuffle_questions = ? WHERE id = ? AND course_id = ?
+                """, input.title().trim(), input.startTime(), input.endTime(), input.durationMinutes(),
+                input.maxAttempts(), Boolean.TRUE.equals(input.shuffleQuestions()), quizId, courseId);
+        // null keeps current password; blank clears it, nonempty replaces it.
+        if (input.password() != null) {
+            jdbc.update("UPDATE assessments SET password_hash = ? WHERE id = ?",
+                    hashPassword(input.password()), quizId);
+        }
+        jdbc.update("DELETE FROM assessment_questions WHERE assessment_id = ?", quizId);
+        for (int i = 0; i < input.questions().size(); i++) {
+            QuizQuestionInput question = input.questions().get(i);
+            jdbc.update("""
+                    INSERT INTO assessment_questions (assessment_id, question_id, order_index, points)
+                    VALUES (?, ?, ?, ?)
+                    """, quizId, question.questionId(), i, question.points());
+        }
+        return quiz(quizId, true);
+    }
+
+    public QuizStatistics statistics(Long courseId, Long quizId) {
+        access.requireStaff(courseId);
+        summary(courseId, quizId);
+        Long enrolled = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM enrollments WHERE course_id = ? AND status = 'ACTIVE'
+                """, Long.class, courseId);
+        List<StudentAttemptView> attempts = jdbc.query("""
+                SELECT a.id, a.student_id, u.username, a.attempt_number, a.status, a.score, a.start_time, a.submit_time
+                FROM assessment_attempts a JOIN users u ON u.id = a.student_id
+                WHERE a.assessment_id = ? ORDER BY a.student_id, a.attempt_number
+                """, (rs, i) -> new StudentAttemptView(rs.getLong("id"), rs.getLong("student_id"),
+                rs.getString("username"), rs.getInt("attempt_number"), rs.getString("status"),
+                rs.getBigDecimal("score"), rs.getTimestamp("start_time").toLocalDateTime(),
+                rs.getTimestamp("submit_time") == null ? null
+                : rs.getTimestamp("submit_time").toLocalDateTime()), quizId);
+        List<BigDecimal> scores = attempts.stream().map(StudentAttemptView::score)
+                .filter(java.util.Objects::nonNull).toList();
+        BigDecimal average = scores.isEmpty() ? BigDecimal.ZERO : scores.stream()
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .divide(BigDecimal.valueOf(scores.size()), 2, java.math.RoundingMode.HALF_UP);
+        return new QuizStatistics(enrolled == null ? 0 : enrolled,
+                attempts.stream().map(StudentAttemptView::studentId).distinct().count(),
+                scores.size(), average, scores.stream().max(BigDecimal::compareTo).orElse(BigDecimal.ZERO),
+                scores.stream().min(BigDecimal::compareTo).orElse(BigDecimal.ZERO), attempts);
+    }
+
     @Transactional
     public QuizView publish(Long courseId, Long quizId) {
         access.requireStaff(courseId);
         QuizSummary summary = summary(courseId, quizId);
         if (!"DRAFT".equals(summary.status())) throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Only draft quizzes can be published");
+        Integer questionCount = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM assessment_questions WHERE assessment_id = ?
+                """, Integer.class, quizId);
+        if (questionCount == null || questionCount == 0) {
+            badRequest("Cannot publish a quiz without questions");
+        }
         jdbc.update("UPDATE assessments SET status = 'PUBLISHED' WHERE id = ?", quizId);
         return quiz(quizId, true);
     }
@@ -107,13 +267,15 @@ public class AssessmentService {
         access.requireParticipant(courseId);
         boolean student = access.hasRole("STUDENT");
         return jdbc.query("""
-                SELECT id, course_id, title, status, start_time, end_time, duration_minutes, max_attempts
+                SELECT id, course_id, title, status, start_time, end_time, duration_minutes, max_attempts,
+                       password_hash IS NOT NULL AS password_required, shuffle_questions
                 FROM assessments WHERE course_id = ? AND (? = FALSE OR status = 'PUBLISHED') ORDER BY id DESC
                 """, (rs, row) -> new QuizSummary(rs.getLong("id"), rs.getLong("course_id"),
                 rs.getString("title"), rs.getString("status"),
                 rs.getTimestamp("start_time") == null ? null : rs.getTimestamp("start_time").toLocalDateTime(),
                 rs.getTimestamp("end_time") == null ? null : rs.getTimestamp("end_time").toLocalDateTime(),
-                (Integer) rs.getObject("duration_minutes"), rs.getInt("max_attempts")), courseId, student);
+                (Integer) rs.getObject("duration_minutes"), rs.getInt("max_attempts"),
+                rs.getBoolean("password_required"), rs.getBoolean("shuffle_questions")), courseId, student);
     }
 
     /**
@@ -127,8 +289,25 @@ public class AssessmentService {
         boolean student = access.hasRole("STUDENT");
         if (student && !"PUBLISHED".equals(summary.status()))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Quiz not found");
-        if (student) requireOpen(summary);
+        if (student) {
+            requireOpen(summary);
+            if (summary.passwordRequired()) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Start an attempt with the password to access questions");
+            }
+        }
         return quiz(quizId, !student);
+    }
+
+    /** Called internally only by AttemptService, which verifies the password before returning data. */
+    QuizView getQuizForAttempt(Long courseId, Long quizId) {
+        access.requireParticipant(courseId);
+        QuizSummary summary = summary(courseId, quizId);
+        if (!"PUBLISHED".equals(summary.status())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Quiz not found");
+        }
+        requireOpen(summary);
+        return quiz(quizId, false);
     }
 
     private static void requireOpen(QuizSummary summary) {
@@ -141,13 +320,15 @@ public class AssessmentService {
 
     private QuizView quiz(Long quizId, boolean includeAnswers) {
         QuizSummary summary = jdbc.queryForObject("""
-                SELECT id, course_id, title, status, start_time, end_time, duration_minutes, max_attempts
+                SELECT id, course_id, title, status, start_time, end_time, duration_minutes, max_attempts,
+                       password_hash IS NOT NULL AS password_required, shuffle_questions
                 FROM assessments WHERE id = ?
                 """, (rs, row) -> new QuizSummary(rs.getLong("id"), rs.getLong("course_id"),
                 rs.getString("title"), rs.getString("status"),
                 rs.getTimestamp("start_time") == null ? null : rs.getTimestamp("start_time").toLocalDateTime(),
                 rs.getTimestamp("end_time") == null ? null : rs.getTimestamp("end_time").toLocalDateTime(),
-                (Integer) rs.getObject("duration_minutes"), rs.getInt("max_attempts")), quizId);
+                (Integer) rs.getObject("duration_minutes"), rs.getInt("max_attempts"),
+                rs.getBoolean("password_required"), rs.getBoolean("shuffle_questions")), quizId);
         List<QuizQuestionView> items = jdbc.query("""
                 SELECT question_id, order_index, points FROM assessment_questions
                 WHERE assessment_id = ? ORDER BY order_index
@@ -181,13 +362,9 @@ public class AssessmentService {
     }
 
     private void validateQuestion(QuestionInput input) {
-        if (!Set.of("SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE", "SHORT_ANSWER").contains(input.type()))
+        if (!Set.of("SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE").contains(input.type()))
             badRequest("Unsupported question type");
         List<OptionInput> options = input.options() == null ? List.of() : input.options();
-        if ("SHORT_ANSWER".equals(input.type())) {
-            if (!options.isEmpty()) badRequest("Short answers cannot have options");
-            return;
-        }
         if (options.size() < 2) badRequest("At least two options are required");
         long correct = options.stream().filter(OptionInput::correct).count();
         if (correct == 0 || (!"MULTIPLE_CHOICE".equals(input.type()) && correct != 1))

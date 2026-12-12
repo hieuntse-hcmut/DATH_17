@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
-  useBlocker,
   useNavigate,
   useParams,
   useSearchParams,
@@ -27,6 +26,7 @@ import {
 import {
   useCreateQuestion,
   useCreateQuiz,
+  useUpdateQuiz,
   usePublishQuestion,
 } from "../services/quiz.mutation";
 import { isAnswered } from "../services/quiz.type";
@@ -68,7 +68,7 @@ const makeDraftItem = (
     options: [0, 1, 2, 3].map((i) => ({
       id: -(i + 1),
       content: `Đây là đáp án ${i}`,
-      correct: false,
+      correct: i === 0,
       orderIndex: i,
     })),
   },
@@ -108,13 +108,14 @@ export default function QuizAttempt() {
   const backTo = `/courses/${courseId}/quizzes`;
 
   const { data: me, isLoading: meLoading } = useMe();
-  const canEdit = isEditMode && me?.role === "LECTURER";
+  const canEdit = isEditMode && (me?.role === "LECTURER" || me?.role === "ADMIN");
 
   const [started, setStarted] = useState(false);
+  const [password, setPassword] = useState("");
   const { data: quizzes } = useQuizzes(courseId);
   const info = quizzes?.find((q) => q.id === quizId);
-  const attempt = useStartAttempt(courseId, quizId, started && !isEditMode);
-  const { data: quiz, isLoading: isQuizLoading } = useGetQuizByIndex(
+  const attempt = useStartAttempt(courseId, quizId, started && !isEditMode, password);
+  const { data: quiz, isLoading: isQuizLoading, isError: quizError } = useGetQuizByIndex(
     courseId,
     quizId,
     canEdit && !isNew,
@@ -125,8 +126,7 @@ export default function QuizAttempt() {
   }, [attempt.isError]);
 
   // 0) Chế độ thêm/sửa: chỉ giảng viên, màn hình bình thường, KHÔNG fullscreen
-  if (isEditMode) {
-    const editData = useMemo<AttemptStart>(() => {
+  const editData = useMemo<AttemptStart>(() => {
       return {
         attemptId: -1,
         quiz: quiz ?? {
@@ -139,11 +139,18 @@ export default function QuizAttempt() {
             endTime: null,
             durationMinutes: null,
             maxAttempts: 1,
+            passwordRequired: false,
+            shuffleQuestions: false,
           },
           questions: [],
         },
       };
-    }, [canEdit, isNew, quiz, courseId, t]);
+    }, [quiz, courseId, t]);
+
+  if (isEditMode) {
+    if (!isNew && quizError) {
+      return <Link to={backTo} className="text-danger">{t("attempt.loadError")}</Link>;
+    }
 
     if (meLoading || isQuizLoading) {
       return <p className="p-10 text-center text-fg-muted">…</p>;
@@ -199,6 +206,17 @@ export default function QuizAttempt() {
             <li>{t("intro.ruleAuto")}</li>
           </ul>
         </div>
+        {info?.passwordRequired && (
+          <label className="grid gap-1 text-sm text-fg">
+            {t("edit.password", "Mật khẩu bài kiểm tra")}
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className="rounded-lg border border-border bg-page px-3 py-2"
+            />
+          </label>
+        )}
         <button
           type="button"
           onClick={async () => {
@@ -281,9 +299,9 @@ function QuizRunner({
     editMode: boolean,
     courseId: number,
   ): QuizQuestionItem[] => {
-    const list = [...data.quiz.questions].sort(
-      (a, b) => a.orderIndex - b.orderIndex,
-    );
+    const list = editMode
+      ? [...data.quiz.questions].sort((a, b) => a.orderIndex - b.orderIndex)
+      : [...data.quiz.questions];
     return editMode && list.length === 0
       ? [makeDraftItem(courseId, nextDraftId())]
       : list;
@@ -304,7 +322,7 @@ function QuizRunner({
     setItems((list) => list.map((it, i) => (i === idx ? newItem : it)));
   }, []);
 
-  // Khôi phục tiến độ: localStorage (tức thì) hoặc đáp án đã lưu trên máy chủ
+  // Recover from the browser snapshot first; on another device use server drafts.
   const saved = useMemo<SavedState | null>(() => {
     try {
       const raw = localStorage.getItem(storeKey);
@@ -349,7 +367,35 @@ function QuizRunner({
     courseId,
     quizId,
   );
-  const { mutate: saveMutate } = useSaveAnswers(courseId, quizId);
+  const { mutateAsync: saveAnswersAsync } = useSaveAnswers(courseId, quizId);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  const navigate = useNavigate();
+
+  // Serialize writes: a slower previous autosave must never overwrite a newer answer.
+  const persistAnswers = useCallback((snapshot: AnswerMap): Promise<void> => {
+    const save = () => saveAnswersAsync({ attemptId: data.attemptId, answers: snapshot });
+    const next = saveQueue.current.catch(() => {}).then(save);
+    saveQueue.current = next;
+    return next;
+  }, [data.attemptId, saveAnswersAsync]);
+
+  const leaveQuiz = async () => {
+    if (leaving || submittingRef.current) return;
+    setLeaving(true);
+    setLeaveError(null);
+
+    try {
+      await persistAnswers(answersRef.current);
+      exitFullscreen();
+      navigate(backTo);
+    } catch {
+      setLeaveError(t("attempt.saveFailed"));
+    } finally {
+      setLeaving(false);
+    }
+  };
   const answersRef = useRef(answers);
   answersRef.current = answers;
   const submittingRef = useRef(false);
@@ -378,7 +424,7 @@ function QuizRunner({
         {
           onSuccess: (res) => {
             try {
-              sessionStorage.removeItem(storeKey);
+              localStorage.removeItem(storeKey);
             } catch {
               /* bỏ qua */
             }
@@ -405,7 +451,7 @@ function QuizRunner({
   useEffect(() => {
     if (result || editMode) return;
     try {
-      sessionStorage.setItem(
+      localStorage.setItem(
         storeKey,
         JSON.stringify({ current, answers, flags: [...flags] }),
       );
@@ -418,26 +464,15 @@ function QuizRunner({
     if (result || editMode) return;
     const id = window.setTimeout(() => {
       if (submittingRef.current) return;
-      saveMutate({ attemptId: data.attemptId, answers });
+      void persistAnswers(answers).catch(() => {
+        // The local snapshot is kept, and the next save/explicit exit retries.
+      });
     }, 1000);
     return () => window.clearTimeout(id);
-  }, [answers, result, data.attemptId, saveMutate, editMode]);
-  // Chặn Back/Forward và mọi điều hướng trong ứng dụng cho tới khi nộp bài
-  const blocker = useBlocker(!result && !editMode);
-  useEffect(() => {
-    if (blocker.state === "blocked") blocker.reset();
-  }, [blocker]);
+  }, [answers, result, data.attemptId, persistAnswers, editMode]);
 
-  // Cảnh báo khi đóng tab / tải lại
-  useEffect(() => {
-    if (result || editMode) return;
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [result]);
+  // Leaving the page is allowed; the same attempt is resumed on the next visit.
+  // The local snapshot protects changes not yet received by the server.
 
   // Theo dõi thoát toàn màn hình
   useEffect(() => {
@@ -452,7 +487,6 @@ function QuizRunner({
     setSheetOpen(false);
   };
 
-  const navigate = useNavigate();
   const prefill = editMode && !isNew;
   const q = data.quiz.quiz;
 
@@ -469,16 +503,19 @@ function QuizRunner({
   const [maxAttempts, setMaxAttempts] = useState(() =>
     prefill ? q.maxAttempts : 1,
   );
+  const [quizPassword, setQuizPassword] = useState("");
+  const [removePassword, setRemovePassword] = useState(false);
+  const [shuffleQuestions, setShuffleQuestions] = useState(() => prefill && q.shuffleQuestions);
   const [saveError, setSaveError] = useState<string | null>(null);
-  console.log(saveError, "saveError")
-  const { mutate: publishMutate } = usePublishQuestion(courseId, quizId);
-  // console.log(saveError)
+
+  const { mutateAsync: publishQuiz, isPending: publishing } = usePublishQuestion(courseId, quizId);
   const createQuestion = useCreateQuestion(courseId);
   const createQuiz = useCreateQuiz(courseId);
+  const updateQuiz = useUpdateQuiz(courseId, quizId);
 
-  const toIso = (v: string) => (v ? new Date(v).toISOString() : null);
+  const toIso = (v: string) => (v ? `${v}:00` : null);
 
-  const handleSave = async () => {
+  const handleSave = async (navigateAfterSave = true): Promise<boolean> => {
     setSaveError(null);
 
     try {
@@ -489,14 +526,6 @@ function QuizRunner({
           resolved.push(it);
           continue;
         }
-        console.log({
-          content: it.question.content.trim(),
-          type: it.question.type,
-          options: it.question.options.map((o) => ({
-            content: o.content.trim(),
-            correct: !!o.correct,
-          })),
-        })
         const created = await createQuestion.mutateAsync({
           content: it.question.content.trim(),
           type: it.question.type,
@@ -513,32 +542,65 @@ function QuizRunner({
       // Giữ id thật: nếu bước 2 lỗi, bấm Lưu lại sẽ không tạo trùng câu hỏi
       setItems(resolved);
 
-      // Bước 2: tạo quiz
-      await createQuiz.mutateAsync({
+      // Bước 2: tạo hoặc cập nhật quiz. Question bank items are immutable when used.
+      const existing = new Map(data.quiz.questions.map((question) => [question.question.id, question]));
+      for (let i = 0; i < resolved.length; i++) {
+        const item = resolved[i];
+        const previous = existing.get(item.question.id);
+        if (!previous) continue;
+        const changed = item.question.content !== previous.question.content
+          || item.question.type !== previous.question.type
+          || JSON.stringify(item.question.options.map((o) => [o.content, o.correct])) !==
+            JSON.stringify(previous.question.options.map((o) => [o.content, o.correct]));
+        if (changed) {
+          const created = await createQuestion.mutateAsync({
+            content: item.question.content.trim(),
+            type: item.question.type,
+            options: item.question.options.map((o) => ({
+              content: o.content.trim(),
+              correct: !!o.correct,
+            })),
+          });
+          resolved[i] = { ...item, question: { ...item.question, id: created.id } };
+        }
+      }
+      const payload = {
         title: title.trim(),
         startTime: toIso(startTime),
         endTime: toIso(endTime),
         durationMinutes: duration === "" ? null : duration,
         maxAttempts,
+        password: removePassword ? "" : quizPassword || (isNew ? null : undefined),
+        shuffleQuestions,
         questions: resolved.map((it) => ({
           questionId: it.question.id,
           points: it.points,
         })),
-      });
-      navigate(backTo);
+      };
+      if (isNew) {
+        await createQuiz.mutateAsync(payload);
+      } else {
+        await updateQuiz.mutateAsync(payload);
+      }
+      if (navigateAfterSave) navigate(backTo);
+      return true;
     } catch (e) {
-      alert(t("edit.errSaveAlert"));
       setSaveError((e as Error)?.message || t("edit.errSave"));
+      return false;
     }
   };
 
-  const handlePublish = () => {
-    publishMutate(undefined, {
-      onSuccess: () => {
-        navigate(backTo);
-        alert(t("edit.publishSuccess"));
-      },
-    });
+  const handlePublish = async () => {
+    // Persist all edits before publishing; never publish an outdated draft.
+    const saved = await handleSave(false);
+    if (!saved) return;
+
+    try {
+      await publishQuiz();
+      navigate(backTo);
+    } catch (error) {
+      setSaveError((error as Error).message);
+    }
   };
   /* ----- Màn hình kết quả ----- */
   if (result) {
@@ -640,20 +702,24 @@ function QuizRunner({
             </p>
           </div>
           <div className="flex items-center gap-2">
+            {editMode && !isNew && data.quiz.quiz.status === "DRAFT" && (
+              <button
+                disabled={publishing}
+                onClick={() => { void handlePublish(); }}
+                className="rounded-lg border border-border px-3 py-1.5 text-sm text-fg"
+              >
+                {t("edit.publish")}
+              </button>
+            )}
+            {saveError && <p role="alert" className="text-danger">{saveError}</p>}
             {editMode ? (
-              isNew ? (
+              (isNew || data.quiz.quiz.status === "DRAFT") ? (
                 <button
-                  onClick={handleSave}
+                  disabled={createQuiz.isPending || updateQuiz.isPending || createQuestion.isPending}
+                  onClick={() => { void handleSave(); }}
                   className="rounded-lg bg-primary px-4 py-1.5 text-sm font-semibold text-on-primary hover:bg-primary-hover"
                 >
                   {t("edit.done")}
-                </button>
-              ) : data.quiz.quiz.status === "DRAFT" ? (
-                <button
-                  onClick={handlePublish}
-                  className="rounded-lg bg-primary px-4 py-1.5 text-sm font-semibold text-on-primary hover:bg-primary-hover"
-                >
-                  {t("edit.publish")}
                 </button>
               ) : null
             ) : (
@@ -666,6 +732,15 @@ function QuizRunner({
                 )}
                 <button
                   type="button"
+                  disabled={leaving || isPending}
+                  onClick={() => { void leaveQuiz(); }}
+                  className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold text-fg disabled:opacity-50"
+                >
+                  {leaving ? t("attempt.saving") : t("attempt.saveAndExit")}
+                </button>
+                <button
+                  type="button"
+                  disabled={leaving}
                   onClick={() => setConfirmOpen(true)}
                   className="flex items-center gap-2 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-on-primary hover:bg-primary-hover sm:px-4"
                 >
@@ -685,7 +760,12 @@ function QuizRunner({
 
       <main className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[1fr_320px]">
         <div>
-          {editMode && (
+          {editMode && !isNew && q.status !== "DRAFT" && (
+            <p className="mb-4 rounded-lg border border-border bg-surface p-4 text-sm text-fg-muted">
+              {t("edit.publishedReadOnly", "Bài kiểm tra đã xuất bản chỉ có thể xem, không thể chỉnh sửa.")}
+            </p>
+          )}
+          {editMode && (isNew || q.status === "DRAFT") && (
             <section className="mb-6 grid gap-3 rounded-2xl border border-border bg-surface p-5 sm:grid-cols-2">
               <label className="grid gap-1 text-sm text-fg sm:col-span-2">
                 {t("edit.title")}
@@ -739,6 +819,34 @@ function QuizRunner({
                   className="rounded-lg border border-border bg-page px-3 py-2"
                 />
               </label>
+              <label className="grid gap-1 text-sm text-fg">
+                {t("edit.password", "Mật khẩu (để trống nếu không đổi)")}
+                <input
+                  type="password"
+                  value={quizPassword}
+                  onChange={(event) => setQuizPassword(event.target.value)}
+                  placeholder={prefill && q.passwordRequired ? "•••••••• (giữ nguyên)" : "Không yêu cầu"}
+                  className="rounded-lg border border-border bg-page px-3 py-2"
+                />
+              </label>
+              {prefill && q.passwordRequired && (
+                <label className="flex items-center gap-2 text-sm text-fg">
+                  <input
+                    type="checkbox"
+                    checked={removePassword}
+                    onChange={(event) => setRemovePassword(event.target.checked)}
+                  />
+                  {t("edit.removePassword", "Bỏ yêu cầu mật khẩu")}
+                </label>
+              )}
+              <label className="flex items-center gap-2 text-sm text-fg">
+                <input
+                  type="checkbox"
+                  checked={shuffleQuestions}
+                  onChange={(event) => setShuffleQuestions(event.target.checked)}
+                />
+                {t("edit.shuffleQuestions", "Trộn thứ tự câu hỏi")}
+              </label>
             </section>
           )}
           {item && (
@@ -758,7 +866,7 @@ function QuizRunner({
                 })
               }
               onEdit={handleEdit}
-              editMode={editMode}
+              editMode={editMode && (isNew || q.status === "DRAFT")}
               onRemoveQuestion={removeItem}
             />
           )}
@@ -805,6 +913,7 @@ function QuizRunner({
               ) : (
                 <button
                   type="button"
+                  disabled={leaving}
                   onClick={() => setConfirmOpen(true)}
                   className="cursor-pointer flex items-center gap-2 rounded-lg bg-tertiary px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90"
                 >
@@ -836,6 +945,12 @@ function QuizRunner({
           />
         </aside>
       </main>
+
+      {leaveError && (
+        <p role="alert" className="mx-auto max-w-6xl px-4 text-sm text-danger">
+          {leaveError}
+        </p>
+      )}
 
       {/* Bottom sheet - mobile */}
       {sheetOpen && (

@@ -9,6 +9,7 @@ import {
     useDeleteMaterial,
     useUpdateMaterial,
 } from "../services/courseDetail.mutation";
+import { getYouTubeDuration, getYouTubeId } from "../services/youtube";
 import FormModal from "./FormModal";
 import type { IMaterial } from "../services/courseDetail.type";
 
@@ -43,7 +44,8 @@ export default function MaterialFormButton({
     const add = useAddMaterial(courseId, chapterId, lessonId);
     const update = useUpdateMaterial(courseId, chapterId, lessonId, material?.id);
     const remove = useDeleteMaterial(courseId, chapterId, lessonId, material?.id);
-    const pending = add.isPending || update.isPending || remove.isPending;
+    const [readingDuration, setReadingDuration] = useState(false);
+    const pending = readingDuration || add.isPending || update.isPending || remove.isPending;
 
     const openModal = () => {
         setTitle(canEdit ? material.title : "");
@@ -58,9 +60,24 @@ export default function MaterialFormButton({
 
     const payload = { title: title.trim(), fileUrl: fileUrl.trim(), fileType };
 
-    const handleSubmit = () => {
+    const handleSubmit = async () => {
+        let body: typeof payload & { totalLength?: number } = payload;
+        if (fileType === "VIDEO") {
+            setReadingDuration(true);
+            try {
+                const id = getYouTubeId(payload.fileUrl);
+                const duration = id ? await getYouTubeDuration(id) : null;
+                if (!duration) {
+                    toast.error("Cannot read YouTube video duration. Check the URL and try again.");
+                    return;
+                }
+                body = { ...payload, totalLength: duration };
+            } finally {
+                setReadingDuration(false);
+            }
+        }
         if (canEdit) {
-            update.mutate(payload,
+            update.mutate(body,
                 {
                     onSuccess: () => {
                         toast.success(t("material.updated"));
@@ -72,7 +89,7 @@ export default function MaterialFormButton({
             return;
         }
 
-        add.mutate(payload,
+        add.mutate(body,
             {
                 onSuccess: () => {
                     toast.success(t("material.added"));
@@ -132,7 +149,7 @@ export default function MaterialFormButton({
                     title={canEdit ? t("material.editTitle") : t("material.addTitle")}
                     subtitle={lessonTitle}
                     submitLabel={canEdit ? t("editChapter.save") : t("add")}
-                    submitDisabled={!payload.title || !payload.fileUrl || unchanged}
+                    submitDisabled={!payload.title || !payload.fileUrl || (unchanged && fileType !== "VIDEO")}
                     pending={pending}
                     confirmDeleteText={t("material.confirmDelete")}
                     onClose={close}

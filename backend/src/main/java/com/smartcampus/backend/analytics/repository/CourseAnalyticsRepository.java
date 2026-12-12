@@ -51,14 +51,18 @@ public class CourseAnalyticsRepository {
     public Optional<CourseRiskSummaryResponse> findRiskSummary(Long courseId) {
         List<CourseRiskSummaryResponse> rows = jdbcTemplate.query("""
             SELECT 
-                course_id,
+                ra.course_id,
                 AVG(risk_score) AS avg_score,
                 COUNT(CASE WHEN risk_level = 'HIGH' THEN 1 END) AS high_count,
                 COUNT(CASE WHEN risk_level = 'MEDIUM' THEN 1 END) AS medium_count,
                 COUNT(CASE WHEN risk_level = 'LOW' THEN 1 END) AS low_count
-            FROM risk_assessments
-            WHERE course_id = ?
-            GROUP BY course_id
+            FROM risk_assessments ra
+            JOIN enrollments e ON e.student_id = ra.student_id AND e.course_id = ra.course_id
+            WHERE ra.course_id = ? AND e.status = 'ACTIVE'
+              AND ra.id = (SELECT r.id FROM risk_assessments r
+                           WHERE r.student_id = ra.student_id AND r.course_id = ra.course_id
+                           ORDER BY r.assessed_at DESC, r.id DESC LIMIT 1)
+            GROUP BY ra.course_id
             """,
                 (rs, i) -> new CourseRiskSummaryResponse(
                         rs.getLong("course_id"),
@@ -83,7 +87,10 @@ public class CourseAnalyticsRepository {
                 ra.assessed_at
             FROM enrollments e
             JOIN users u ON u.id = e.student_id
-            LEFT JOIN risk_assessments ra ON ra.student_id = u.id AND ra.course_id = e.course_id
+            LEFT JOIN risk_assessments ra ON ra.id = (
+                SELECT r.id FROM risk_assessments r
+                WHERE r.student_id = u.id AND r.course_id = e.course_id
+                ORDER BY r.assessed_at DESC, r.id DESC LIMIT 1)
             WHERE e.course_id = ? AND e.status = 'ACTIVE'
             ORDER BY ra.risk_score DESC, u.full_name ASC
             """,
@@ -92,8 +99,8 @@ public class CourseAnalyticsRepository {
                         rs.getString("username"),
                         rs.getString("full_name"),
                         rs.getString("email"),
-                        rs.getObject("risk_score") != null ? rs.getDouble("risk_score") : 0.0,
-                        rs.getString("risk_level") != null ? rs.getString("risk_level") : "LOW",
+                        rs.getObject("risk_score") != null ? rs.getDouble("risk_score") : null,
+                        rs.getString("risk_level") != null ? rs.getString("risk_level") : "INSUFFICIENT_DATA",
                         rs.getTimestamp("assessed_at") != null ? rs.getTimestamp("assessed_at").toLocalDateTime() : null
                 ),
                 courseId);

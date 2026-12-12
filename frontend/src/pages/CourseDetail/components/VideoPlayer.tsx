@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { getYouTubeId, loadYouTubeApi, type YTPlayer, type YTPlayerEvent } from '../services/youtube'
 
 const DONE_RATIO = 0.9 // xem đủ 90% thì tính là xong
 const SEEK_TOLERANCE = 2 // giây: sai số cho phép khi so với vị trí xa nhất
@@ -12,56 +13,13 @@ export interface VideoProgress {
   percent: number // 0..1, theo furthest
 }
 
-interface YTPlayerEvent {
-  data: number
-}
-
-interface YTPlayer {
-  getCurrentTime(): number
-  getDuration(): number
-  getPlaybackRate(): number
-  seekTo(seconds: number, allowSeekAhead: boolean): void
-  destroy(): void
-}
-
-declare global {
-  interface Window {
-    YT?: {
-      Player: new (el: HTMLElement, options: Record<string, unknown>) => YTPlayer
-    }
-    onYouTubeIframeAPIReady?: () => void
-  }
-}
-
-let apiPromise: Promise<void> | null = null
-const loadYouTubeApi = (): Promise<void> => {
-  if (window.YT?.Player) return Promise.resolve()
-  apiPromise ??= new Promise<void>((resolve) => {
-    const prev = window.onYouTubeIframeAPIReady
-    window.onYouTubeIframeAPIReady = () => {
-      prev?.()
-      resolve()
-    }
-    const script = document.createElement('script')
-    script.src = 'https://www.youtube.com/iframe_api'
-    document.head.appendChild(script)
-  })
-  return apiPromise
-}
-
-const getYoutubeId = (url?: string) => {
-  if (!url) return ''
-  const m = url.match(/(?:v=|youtu\.be\/|embed\/)([\w-]{11})/)
-  return m?.[1] ?? ''
-}
-
 interface Props {
   videoUrl?: string
   title: string
   startAt?: number // giây, để xem tiếp từ chỗ đã dừng
   onOpenToc: () => void
   onProgress?: (p: VideoProgress) => void
-  onDone?: () => void // gọi một lần khi xem đủ 80%
+  onDone?: () => void // gọi một lần khi xem đủ 90%
 }
 
 export default function VideoPlayer({
@@ -71,7 +29,7 @@ export default function VideoPlayer({
   onProgress,
   onDone,
 }: Readonly<Props>) {
-  const id = getYoutubeId(videoUrl)
+  const id = getYouTubeId(videoUrl)
 
   const hostRef = useRef<HTMLDivElement>(null)
   const startAtRef = useRef(startAt)
@@ -153,17 +111,24 @@ export default function VideoPlayer({
           modestbranding: 1,
           playsinline: 1,
           start: Math.floor(startAtRef.current),
+          origin: window.location.origin,
         },
         events: {
+          onReady: () => {
+            lastTickAt = Date.now()
+            emit()
+          },
           onStateChange: (e: YTPlayerEvent) => {
             // 1: đang phát, 2: tạm dừng, 3: đang đệm. Kiểm tra ngay sau khi tua
-            if (e.data === 1 || e.data === 2 || e.data === 3) tick()
+            if (e.data === 0 || e.data === 1 || e.data === 2 || e.data === 3) tick()
             if (e.data !== 1) emit()
           },
         },
       })
       lastTickAt = Date.now()
       timer = window.setInterval(tick, TICK_MS)
+    }).catch((error: unknown) => {
+      console.error("YouTube player initialization failed", error)
     })
 
     return () => {

@@ -25,6 +25,9 @@
     "list": "Dạng danh sách"
   },
   "card": {
+    "manage": "Quản lý khóa học",
+    "analytics": "Phân tích học tập",
+    "totalLessons": "{{count}} bài học",
     "learningSemester": "Đang học · Kỳ {{semester}}",
     "completedSemester": "Hoàn thành · Kỳ {{semester}}",
     "locked": "Chưa mở nội dung mới",

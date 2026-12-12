@@ -5,10 +5,34 @@ import type {
   AttemptStart,
   AttemptSummary,
   Quiz,
-  QuizDetail
+  QuizDetail,
+  QuizQuestion,
+  IQuizQuestionPayload,
+  QuizStatistics
 } from "./quiz.type";
 
 export const quizApi = {
+  questions: (courseId: number) =>
+    getApi<QuizQuestion[]>(`/courses/${courseId}/questions`),
+
+  createQuestion: (courseId: number, data: IQuizQuestionPayload) =>
+    postApi<QuizQuestion>(`/courses/${courseId}/questions`, data),
+
+  updateQuestion: (courseId: number, id: number, data: IQuizQuestionPayload) =>
+    putApi<QuizQuestion>(`/courses/${courseId}/questions/${id}`, data),
+
+  quizQuestions: (courseId: number, quizId: number) =>
+    getApi<QuizQuestion[]>(`/courses/${courseId}/quizzes/${quizId}/questions`),
+
+  createQuizQuestion: (courseId: number, quizId: number, data: IQuizQuestionPayload) =>
+    postApi<QuizQuestion>(`/courses/${courseId}/quizzes/${quizId}/questions`, data),
+
+  updateQuizQuestion: (courseId: number, quizId: number, questionId: number, data: IQuizQuestionPayload) =>
+    putApi<QuizQuestion>(`/courses/${courseId}/quizzes/${quizId}/questions/${questionId}`, data),
+
+  stats: (courseId: number, quizId: number) =>
+    getApi<QuizStatistics>(`/courses/${courseId}/quizzes/${quizId}/statistics`),
+
   list: (courseId: number) => getApi<Quiz[]>(`/courses/${courseId}/quizzes`),
 
   /** Lịch sử các lượt làm của sinh viên hiện tại trong khóa học */
@@ -16,8 +40,8 @@ export const quizApi = {
     getApi<AttemptSummary[]>(`/courses/${courseId}/my-attempts`),
 
   /** Bắt đầu lượt mới hoặc tiếp tục lượt đang làm dở */
-  start: (courseId: number, quizId: number) =>
-    postApi<AttemptStart>(`/courses/${courseId}/quizzes/${quizId}/attempts`),
+  start: (courseId: number, quizId: number, password?: string) =>
+    postApi<AttemptStart>(`/courses/${courseId}/quizzes/${quizId}/attempts`, { password }),
 
   /** Tự động lưu đáp án */
   saveAnswers: (

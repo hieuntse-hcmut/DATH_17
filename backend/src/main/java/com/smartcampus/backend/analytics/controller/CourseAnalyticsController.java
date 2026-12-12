@@ -23,10 +23,13 @@ import java.util.List;
 public class CourseAnalyticsController {
 
     private final CourseAnalyticsService analyticsService;
+    private final com.smartcampus.backend.analytics.service.RiskScoringService scoring;
     private final CurrentUserResolver currentUserResolver;
 
-    public CourseAnalyticsController(CourseAnalyticsService analyticsService, CurrentUserResolver currentUserResolver) {
+    public CourseAnalyticsController(CourseAnalyticsService analyticsService, CurrentUserResolver currentUserResolver,
+                                     com.smartcampus.backend.analytics.service.RiskScoringService scoring) {
         this.analyticsService = analyticsService;
+        this.scoring = scoring;
         this.currentUserResolver = currentUserResolver;
     }
 
@@ -73,5 +76,9 @@ public class CourseAnalyticsController {
             @Parameter(example = "9101", required = true) @PathVariable("courseId") Long courseId) {
         Long actorId = currentUserResolver.getCurrentUserId();
         return ApiResponse.ok(analyticsService.getStudentRisks(actorId, courseId));
+    }
+    @org.springframework.web.bind.annotation.PostMapping("/api/analytics/courses/{courseId}/recompute")
+    public ApiResponse<Integer> recompute(@PathVariable("courseId") Long courseId) {
+        return ApiResponse.ok(scoring.recompute(currentUserResolver.getCurrentUserId(), courseId));
     }
 }

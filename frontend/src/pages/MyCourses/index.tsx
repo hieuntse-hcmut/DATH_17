@@ -1,3 +1,7 @@
+import { Link } from "react-router";
+import { useMe } from "~/services/me.query";
+import { useQuery } from "@tanstack/react-query";
+import { getApi } from "~/config/axiosClient";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -39,6 +43,13 @@ const sortCourses = (list: ICourse[], sort: CourseSort) =>
 
 export default function MyCoursesPage() {
     const { t } = useTranslation("myCourses");
+    const { data: me } = useMe();
+    const staff = me?.role === "LECTURER" || me?.role === "ADMIN";
+    const managed = useQuery({
+        queryKey: ["managedAnalyticsCourses", me?.role],
+        queryFn: () => getApi<{ courseId: number; courseTitle: string }[]>("/analytics/courses"),
+        enabled: staff,
+    });
     const { data, isLoading, isError, refetch } = useGetMyCourses({
         staleTime: 30_000
     });
@@ -71,6 +82,18 @@ export default function MyCoursesPage() {
 
     return (
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-6">
+            {staff && (
+                <section className="rounded-xl border border-border bg-surface p-4">
+                    <h2 className="font-semibold">Learning Analytics</h2>
+                    {managed.isLoading && <p>Đang tải khóa học...</p>}
+                    {managed.isError && <p>Không tải được khóa học.</p>}
+                    {managed.data?.map((course) => (
+                        <Link key={course.courseId} className="block py-2 text-primary" to={`/courses/${course.courseId}/analytics`}>
+                            {course.courseTitle} — Analytics
+                        </Link>
+                    ))}
+                </section>
+            )}
             {/* Breadcrumb */}
             <nav
                 aria-label="breadcrumb"
@@ -181,6 +204,7 @@ export default function MyCoursesPage() {
                             key={course.id}
                             course={course}
                             layout={view}
+                            showAnalytics={staff}
                         />
                     ))}
                 </div>

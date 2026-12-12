@@ -23,6 +23,7 @@ export interface ILesson {
   chapterId: number
   title: string
   orderIndex: number
+  totalLength?: number | null
 }
 
 export interface IMaterial {
@@ -109,5 +110,7 @@ export interface IChapterPayload {
 export interface ILessonPayload {
   title: string
   orderIndex: number
+  contentType?: string
+  totalLength?: number | null
 }
 

@@ -1,6 +1,9 @@
 package com.smartcampus.backend.assessment;
 
 import com.smartcampus.backend.assessment.AssessmentModels.QuizView;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import java.util.Collections;
+import java.util.ArrayList;
 import com.smartcampus.backend.assessment.AttemptModels.*;
 import com.smartcampus.backend.common.security.CourseAccess;
 import java.math.BigDecimal;
@@ -38,6 +41,7 @@ public class AttemptService {
     private final JdbcTemplate jdbc;
     private final CourseAccess access;
     private final AssessmentService assessments;
+    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     public AttemptService(JdbcTemplate jdbc, CourseAccess access, AssessmentService assessments) {
         this.jdbc = jdbc;
@@ -48,20 +52,26 @@ public class AttemptService {
     // ---------------------------------------------------------------- bắt đầu / tiếp tục
 
     @Transactional
-    public AttemptStart start(Long courseId, Long quizId) {
+    public AttemptStart start(Long courseId, Long quizId, String password) {
         Long studentId = requireStudent(courseId);
         // Kiểm tra: đã publish, đang trong khung giờ mở; câu hỏi trả về không có đáp án đúng
-        QuizView quiz = assessments.getQuiz(courseId, quizId);
+        QuizView quiz = assessments.getQuizForAttempt(courseId, quizId);
         Limits limits = limits(courseId, quizId);
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
 
         Attempt open = findOpen(quizId, studentId);
-        if (open != null && pastGrace(deadline(open.startTime(), limits), now)) {
+        if (open != null && timeExpired(deadline(open.startTime(), limits), now)) {
             close(open.id(), quizId, loadDrafts(open.id())); // lượt cũ đã quá hạn: chấm theo đáp án đã lưu
             open = null;
         }
         boolean resumed = open != null;
         if (!resumed) {
+            String hash = jdbc.queryForObject("""
+                    SELECT password_hash FROM assessments WHERE id = ? AND course_id = ?
+                    """, String.class, quizId, courseId);
+            if (hash != null && (password == null || !passwordEncoder.matches(password, hash))) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Incorrect quiz password");
+            }
             Integer used = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM assessment_attempts WHERE assessment_id = ? AND student_id = ?",
                     Integer.class, quizId, studentId);
@@ -79,6 +89,12 @@ public class AttemptService {
         Long remaining = deadline == null ? null
                 : Math.max(0, Duration.between(now, deadline).getSeconds());
         Map<Long, String> saved = resumed ? rawDrafts(open.id()) : Map.of();
+        if (quiz.quiz().shuffleQuestions()) {
+            List<com.smartcampus.backend.assessment.AssessmentModels.QuizQuestionView> reordered =
+                    new ArrayList<>(quiz.questions());
+            Collections.shuffle(reordered, new java.util.Random(open.id()));
+            quiz = new QuizView(quiz.quiz(), reordered);
+        }
         return new AttemptStart(open.id(), open.number(), remaining, quiz, saved);
     }
 
@@ -98,12 +114,14 @@ public class AttemptService {
                 "SELECT question_id FROM assessment_questions WHERE assessment_id = ?", Long.class, quizId));
         jdbc.update("DELETE FROM attempt_answers WHERE attempt_id = ?", attemptId);
         if (request == null || request.answers() == null) return;
-        for (Map.Entry<Long, Long> e : request.answers().entrySet()) {
+        for (Map.Entry<Long, Object> e : request.answers().entrySet()) {
             if (!valid.contains(e.getKey()) || e.getValue() == null) continue;
+            Set<Long> chosen = selectedOptions(e.getValue());
+            validateSelectedOptions(e.getKey(), chosen);
             jdbc.update("""
                     INSERT INTO attempt_answers (attempt_id, question_id, answer_data)
                     VALUES (?, ?, CAST(? AS JSON))
-                    """, attemptId, e.getKey(), String.valueOf(e.getValue()));
+                    """, attemptId, e.getKey(), toJson(chosen));
         }
     }
 
@@ -117,8 +135,8 @@ public class AttemptService {
 
         if ("IN_PROGRESS".equals(row[1])) { // nộp lần 2 thì chỉ trả lại kết quả cũ
             boolean late = pastGrace(deadline((LocalDateTime) row[0], limits), LocalDateTime.now());
-            Map<Long, Long> answers = late || request == null || request.answers() == null
-                    ? loadDrafts(attemptId) : request.answers();
+            Map<Long, Set<Long>> answers = late || request == null || request.answers() == null
+                    ? loadDrafts(attemptId) : normalizeAnswers(request.answers());
             try {
                 close(attemptId, quizId, answers);
             } catch (RuntimeException e) {
@@ -168,7 +186,7 @@ public class AttemptService {
 
     // ---------------------------------------------------------------- chấm điểm
 
-    private void close(Long attemptId, Long quizId, Map<Long, Long> answers) {
+    private void close(Long attemptId, Long quizId, Map<Long, Set<Long>> answers) {
         List<QuestionRow> questions = jdbc.query("""
                 SELECT q.id, aq.points
                 FROM assessment_questions aq JOIN question_bank q ON q.id = aq.question_id
@@ -179,17 +197,18 @@ public class AttemptService {
 
         BigDecimal earned = BigDecimal.ZERO;
         for (QuestionRow q : questions) {
-            Long answer = answers.get(q.id()); // id option đã chọn, null = bỏ trống
+            Set<Long> answer = answers.getOrDefault(q.id(), Set.of());
+            validateSelectedOptions(q.id(), answer);
             Set<Long> right = new HashSet<>(jdbc.queryForList(
                     "SELECT id FROM question_options WHERE question_id = ? AND is_correct = TRUE",
                     Long.class, q.id()));
-            boolean correct = answer != null && right.contains(answer);
+            boolean correct = !answer.isEmpty() && right.equals(answer);
             BigDecimal score = correct ? q.points() : BigDecimal.ZERO;
             earned = earned.add(score);
             jdbc.update("""
                     INSERT INTO attempt_answers (attempt_id, question_id, answer_data, is_correct, score)
                     VALUES (?, ?, CAST(? AS JSON), ?, ?)
-                    """, attemptId, q.id(), answer == null ? null : String.valueOf(answer), correct, score);
+                    """, attemptId, q.id(), answer.isEmpty() ? null : toJson(answer), correct, score);
         }
         jdbc.update("UPDATE assessment_attempts SET submit_time = ?, score = ?, status = 'GRADED' WHERE id = ?",
                 LocalDateTime.now(), earned, attemptId);
@@ -210,16 +229,93 @@ public class AttemptService {
         return out;
     }
 
-    private Map<Long, Long> loadDrafts(Long attemptId) {
-        Map<Long, Long> out = new HashMap<>();
-        for (Object[] r : draftRows(attemptId)) {
+    private Map<Long, Set<Long>> loadDrafts(Long attemptId) {
+        Map<Long, Set<Long>> out = new HashMap<>();
+        for (Object[] row : draftRows(attemptId)) {
             try {
-                out.put((Long) r[0], Long.parseLong(((String) r[1]).trim()));
-            } catch (NumberFormatException ignored) {
-                // dữ liệu nháp cũ (mảng/chuỗi) không còn hợp lệ: bỏ qua
+                out.put((Long) row[0], parseStored((String) row[1]));
+            } catch (Exception ignored) {
+                // Ignore malformed historic draft data.
             }
         }
         return out;
+    }
+
+    private Map<Long, Set<Long>> normalizeAnswers(Map<Long, Object> answers) {
+        Map<Long, Set<Long>> normalized = new HashMap<>();
+        for (Map.Entry<Long, Object> entry : answers.entrySet()) {
+            Set<Long> chosen = selectedOptions(entry.getValue());
+            validateSelectedOptions(entry.getKey(), chosen);
+            normalized.put(entry.getKey(), chosen);
+        }
+        return normalized;
+    }
+
+    private Set<Long> selectedOptions(Object value) {
+        if (value == null) return Set.of();
+        Set<Long> selected = new HashSet<>();
+        if (value instanceof Number number) {
+            selected.add(optionId(number));
+        } else if (value instanceof List<?> list) {
+            for (Object item : list) {
+                if (!(item instanceof Number number) || !selected.add(optionId(number))) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid selected options");
+                }
+            }
+        } else {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid answer format");
+        }
+        if (selected.stream().anyMatch(id -> id <= 0)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid option ID");
+        }
+        return selected;
+    }
+
+    private static Long optionId(Number value) {
+        if (!(value instanceof Integer || value instanceof Long
+                || value instanceof java.math.BigInteger || value instanceof Short)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Option ID must be an integer");
+        }
+        try {
+            return new java.math.BigInteger(value.toString()).longValueExact();
+        } catch (ArithmeticException error) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Option ID out of range");
+        }
+    }
+
+    /** Store arrays as valid JSON, with deterministic sorted option IDs. */
+    private static String toJson(Set<Long> answers) {
+        return answers.stream().sorted().map(String::valueOf)
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+    }
+
+    /** Accept historic JSON scalars as well as the new JSON arrays. */
+    private Set<Long> parseStored(String value) {
+        if (value == null || value.isBlank()) return Set.of();
+        String normalized = value.trim();
+        if (normalized.startsWith("[") && normalized.endsWith("]")) {
+            normalized = normalized.substring(1, normalized.length() - 1);
+        }
+        if (normalized.isBlank()) return Set.of();
+        Set<Long> selected = new HashSet<>();
+        for (String part : normalized.split(",")) {
+            selected.add(Long.parseLong(part.trim()));
+        }
+        return selected;
+    }
+
+    private void validateSelectedOptions(Long questionId, Set<Long> selected) {
+        if (selected.isEmpty()) return;
+        List<Long> valid = jdbc.queryForList(
+                "SELECT id FROM question_options WHERE question_id = ?", Long.class, questionId);
+        if (!valid.containsAll(selected)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Option does not belong to question");
+        }
+        String type = jdbc.queryForObject(
+                "SELECT question_type FROM question_bank WHERE id = ?", String.class, questionId);
+        if (!"MULTIPLE_CHOICE".equals(type) && selected.size() != 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only one option allowed");
+        }
     }
 
     // ---------------------------------------------------------------- kết quả
@@ -288,6 +384,10 @@ public class AttemptService {
         LocalDateTime d = limits.durationMinutes() == null ? null : start.plusMinutes(limits.durationMinutes());
         if (limits.endTime() != null && (d == null || limits.endTime().isBefore(d))) d = limits.endTime();
         return d;
+    }
+
+    private static boolean timeExpired(LocalDateTime deadline, LocalDateTime now) {
+        return deadline != null && !now.isBefore(deadline);
     }
 
     private static boolean pastGrace(LocalDateTime deadline, LocalDateTime now) {

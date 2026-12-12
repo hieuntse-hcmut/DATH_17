@@ -35,6 +35,7 @@ const getIconWrapperClass = (isActive: boolean) =>
   }`
 
 function getActiveFromPath(pathname: string): ActiveItem {
+  if (pathname.startsWith("/quizzes") || /\/courses\/[^/]+\/quizzes(?:\/|$)/.test(pathname)) return "bai-kiem-tra"
   if (pathname.startsWith("/discuss")) return "thao-luan"
   if (pathname.startsWith("/my-courses")) return "khoa-hoc"
   return "trang-chu"
@@ -82,19 +83,16 @@ export default function Sidebar({ onOpenNotification, onCloseNotification }: Sid
         </Link>
 
         {/* 3. Bài kiểm tra */}
-        <button
-          type="button"
-          onClick={() => {
-            selectItem("bai-kiem-tra")
-            onCloseNotification?.()
-          }}
+        <Link
+          to="/quizzes"
+          onClick={handleNavigate}
           className={getItemClass(activeItem === "bai-kiem-tra")}
         >
           <div className={getIconWrapperClass(activeItem === "bai-kiem-tra")}>
             <FontAwesomeIcon icon={faClipboardList} className="w-4 h-4 lg:w-[15px] lg:h-[16.67px]" />
           </div>
           <span className={LABEL_CLASS}>{t("nav.quizzes", "Bài kiểm tra")}</span>
-        </button>
+        </Link>
 
         {/* 4. Thông báo */}
         <button

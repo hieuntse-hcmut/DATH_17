@@ -1,4 +1,4 @@
-export type RiskLevel = "HIGH" | "MEDIUM" | "LOW";
+export type RiskLevel = "HIGH" | "MEDIUM" | "LOW" | "INSUFFICIENT_DATA";
 
 export interface CourseRiskSummaryResponse {
   courseId: number;
@@ -13,7 +13,7 @@ export interface StudentRiskResponse {
   username: string;
   fullName: string;
   email: string;
-  riskScore: number;
+  riskScore: number | null;
   riskLevel: RiskLevel;
   assessedAt: string | null;
 }
@@ -36,7 +36,7 @@ export interface CourseAnalyticsResponse {
   averageProgressPercent: number;
 }
 
-export type RiskFilter = "ALL" | "HIGH" | "MEDIUM" | "LOW";
+export type RiskFilter = "ALL" | RiskLevel;
 
 export type RiskSort =
   | "risk_desc"

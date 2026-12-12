@@ -184,7 +184,9 @@ export default function QuestionCard({
         ...item.question,
         options: item.question.options.map((o) => ({
           ...o,
-          correct: o.id === id,
+          correct: item.question.type === "MULTIPLE_CHOICE"
+            ? o.id === id ? !o.correct : !!o.correct
+            : o.id === id,
         })),
       },
     });
@@ -224,6 +226,21 @@ export default function QuestionCard({
   };
 
   
+
+  const multiple = item.question.type === "MULTIPLE_CHOICE";
+
+  const chooseOption = (id: number) => {
+    if (editMode) {
+      setCorrect(id);
+      return;
+    }
+    if (!multiple) {
+      onChange(id);
+      return;
+    }
+    const chosen = Array.isArray(value) ? value : value == null ? [] : [value];
+    onChange(chosen.includes(id) ? chosen.filter((option) => option !== id) : [...chosen, id]);
+  };
 
   return (
     <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-7">
@@ -306,17 +323,45 @@ export default function QuestionCard({
         </div>
       </InlineEdit>
 
+      {editMode && (
+        <label className="mt-4 flex items-center gap-3 text-sm text-fg">
+          <span>{t("edit.questionType", "Loại câu hỏi")}</span>
+          <select
+            value={item.question.type}
+            onChange={(event) => emit({
+              ...item,
+              question: {
+                ...item.question,
+                type: event.target.value as typeof item.question.type,
+                options: item.question.options.map((option, i) => ({
+                  ...option,
+                  correct: event.target.value === "MULTIPLE_CHOICE"
+                    ? option.correct
+                    : i === 0,
+                })),
+              },
+            })}
+            className="rounded-lg border border-border bg-page px-3 py-2"
+          >
+            <option value="SINGLE_CHOICE">{t("edit.singleChoice", "Một đáp án")}</option>
+            <option value="MULTIPLE_CHOICE">{t("edit.multipleChoice", "Nhiều đáp án")}</option>
+            <option value="TRUE_FALSE">{t("edit.trueFalse", "Đúng / Sai")}</option>
+          </select>
+        </label>
+      )}
+      {multiple && !editMode && <p className="mt-3 text-sm text-fg-muted">{t("attempt.selectAll", "Chọn tất cả đáp án đúng")}</p>}
       {/* Đáp án */}
-      <ul className="mt-4 space-y-3" role="radiogroup">
+      <ul className="mt-4 space-y-3" role={multiple ? "group" : "radiogroup"}>
         {options.map((opt, i) => {
           // Chế độ sửa: tick = đáp án đúng; chế độ làm bài: đáp án sinh viên chọn
-          const selected = editMode ? !!opt.correct : value === opt.id;
-          const choose = () => (editMode ? setCorrect(opt.id) : onChange(opt.id));
+          const selected = editMode ? !!opt.correct : Array.isArray(value)
+            ? value.includes(opt.id) : value === opt.id;
+          const choose = () => chooseOption(opt.id);
 
           return (
             <li key={opt.id}>
               <div
-                role="radio"
+                role={multiple ? "checkbox" : "radio"}
                 aria-checked={selected}
                 tabIndex={0}
                 onClick={choose}
@@ -335,7 +380,7 @@ export default function QuestionCard({
                 }`}
               >
                 <span
-                  className={`flex size-5 shrink-0 items-center justify-center rounded-full border-2 ${
+                  className={`flex size-5 shrink-0 items-center justify-center border-2 ${multiple ? "rounded-md" : "rounded-full"} ${
                     selected
                       ? "border-primary bg-primary text-on-primary"
                       : "border-fg-subtle"

@@ -94,6 +94,7 @@ export type MaterialBody = {
     title: string
     fileUrl: string
     fileType: string
+    totalLength?: number
 }
 
 export const getMaterials = (

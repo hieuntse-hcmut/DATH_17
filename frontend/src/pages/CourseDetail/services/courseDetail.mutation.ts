@@ -99,17 +99,17 @@ export type MaterialBody = {
     title: string;
     fileUrl: string;
     fileType: string;
+    totalLength?: number;
 };
 
 export const useAddMaterial = (courseId?: number, chapterId?: number, lessonId?: number) => {
     const qc = useQueryClient();
     return useMutation({
         mutationFn: (payload: MaterialBody) => postNewMaterial(courseId!, chapterId!, lessonId!, payload),
-        onSuccess: () =>
-            refreshMaterials(qc, courseId, {
-                chapterId: chapterId!,
-                lessonId: lessonId!,
-            }),
+        onSuccess: () => Promise.all([
+            refreshMaterials(qc, courseId, { chapterId: chapterId!, lessonId: lessonId! }),
+            refreshToc(qc, courseId),
+        ]),
     });
 };
 
@@ -117,11 +117,10 @@ export const useUpdateMaterial = (courseId?: number, chapterId?: number, lessonI
     const qc = useQueryClient();
     return useMutation({
         mutationFn: (payload: MaterialBody) => putMaterial(courseId!, chapterId!, lessonId!, materialId!, payload),
-        onSuccess: () =>
-            refreshMaterials(qc, courseId, {
-                chapterId: chapterId!,
-                lessonId: lessonId!,
-            }),
+        onSuccess: () => Promise.all([
+            refreshMaterials(qc, courseId, { chapterId: chapterId!, lessonId: lessonId! }),
+            refreshToc(qc, courseId),
+        ]),
     });
 };
 
@@ -129,10 +128,9 @@ export const useDeleteMaterial = (courseId?: number, chapterId?: number, lessonI
     const qc = useQueryClient();
     return useMutation({
         mutationFn: () => deleteMaterial(courseId!, chapterId!, lessonId!, materialId!,),
-        onSuccess: () =>
-            refreshMaterials(qc, courseId, {
-                chapterId: chapterId!,
-                lessonId: lessonId!,
-            }),
+        onSuccess: () => Promise.all([
+            refreshMaterials(qc, courseId, { chapterId: chapterId!, lessonId: lessonId! }),
+            refreshToc(qc, courseId),
+        ]),
     });
 };

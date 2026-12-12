@@ -53,6 +53,39 @@ public class AssessmentController {
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(summary = "Questions associated with one quiz (staff only)")
+    @GetMapping("/quizzes/{quizId}/questions")
+    public List<QuestionView> quizQuestions(@PathVariable @Positive Long courseId,
+                                            @PathVariable @Positive Long quizId) {
+        return service.quizQuestions(courseId, quizId);
+    }
+
+    @Operation(summary = "Create and attach a question to a draft quiz")
+    @PostMapping("/quizzes/{quizId}/questions")
+    public QuestionView createQuizQuestion(@PathVariable @Positive Long courseId,
+                                           @PathVariable @Positive Long quizId,
+                                           @Valid @RequestBody QuestionInput input) {
+        return service.createQuizQuestion(courseId, quizId, input);
+    }
+
+    @Operation(summary = "Edit a draft quiz question without changing other quizzes")
+    @PutMapping("/quizzes/{quizId}/questions/{questionId}")
+    public QuestionView updateQuizQuestion(@PathVariable @Positive Long courseId,
+                                           @PathVariable @Positive Long quizId,
+                                           @PathVariable @Positive Long questionId,
+                                           @Valid @RequestBody QuestionInput input) {
+        return service.updateQuizQuestion(courseId, quizId, questionId, input);
+    }
+
+    @Operation(summary = "Detach question from a draft quiz")
+    @DeleteMapping("/quizzes/{quizId}/questions/{questionId}")
+    public ResponseEntity<Void> deleteQuizQuestion(@PathVariable @Positive Long courseId,
+                                                   @PathVariable @Positive Long quizId,
+                                                   @PathVariable @Positive Long questionId) {
+        service.deleteQuizQuestion(courseId, quizId, questionId);
+        return ResponseEntity.noContent().build();
+    }
+
     @Operation(summary = "Create a draft quiz from course question IDs")
     @PostMapping("/quizzes")
     public ResponseEntity<QuizView> createQuiz(@PathVariable @Positive Long courseId,
@@ -60,6 +93,21 @@ public class AssessmentController {
         QuizView result = service.createQuiz(courseId, input);
         return ResponseEntity.created(URI.create("/api/courses/" + courseId + "/quizzes/" + result.quiz().id()))
                 .body(result);
+    }
+
+    @Operation(summary = "Update a draft quiz")
+    @PutMapping("/quizzes/{quizId}")
+    public QuizView updateQuiz(@PathVariable @Positive Long courseId,
+                               @PathVariable @Positive Long quizId,
+                               @Valid @RequestBody QuizInput input) {
+        return service.updateQuiz(courseId, quizId, input);
+    }
+
+    @Operation(summary = "Statistics of a quiz for assigned lecturer or admin")
+    @GetMapping("/quizzes/{quizId}/statistics")
+    public QuizStatistics statistics(@PathVariable @Positive Long courseId,
+                                     @PathVariable @Positive Long quizId) {
+        return service.statistics(courseId, quizId);
     }
 
     @Operation(summary = "Publish a draft quiz")

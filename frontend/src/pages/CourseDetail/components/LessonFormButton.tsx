@@ -61,6 +61,8 @@ export default function LessonFormButton({
                 {
                     title: value,
                     orderIndex: lesson.orderIndex,
+                    contentType: lesson.totalLength ? "VIDEO" : "TEXT",
+                    totalLength: lesson.totalLength,
                 },
                 {
                     onSuccess: () => {
@@ -74,7 +76,7 @@ export default function LessonFormButton({
         }
 
         add.mutate(
-            { title: value, orderIndex: nextOrderIndex },
+            { title: value, orderIndex: nextOrderIndex, contentType: "TEXT" },
             {
                 onSuccess: () => {
                     toast.success(t("lesson.added"));

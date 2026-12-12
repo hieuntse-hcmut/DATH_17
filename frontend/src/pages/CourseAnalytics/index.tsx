@@ -1,3 +1,5 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { postApi } from "~/config/axiosClient";
 import { useParams, Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -23,27 +25,37 @@ export default function CourseAnalyticsPage() {
 
   const { data: me, isLoading: isLoadingMe } = useMe();
 
+  const queryClient = useQueryClient();
+  const staff = me?.role === "LECTURER" || me?.role === "ADMIN";
+  const recompute = useMutation({
+    mutationFn: () => postApi<number>(`/analytics/courses/${courseId}/recompute`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["courseAnalytics"] }),
+  });
+
   // Queries
   const {
     data: riskSummary,
+    isError: riskError,
     isLoading: isLoadingRiskSummary,
     // isRefetching: isRefetchingRiskSummary,
     // refetch: refetchRiskSummary,
-  } = useCourseRiskSummary(courseId, Boolean(courseId));
+  } = useCourseRiskSummary(courseId, staff && Boolean(courseId));
 
   const {
     data: studentRisks,
+    isError: studentsError,
     isLoading: isLoadingStudents,
     // isRefetching: isRefetchingStudents,
     // refetch: refetchStudents,
-  } = useStudentRisks(courseId, Boolean(courseId));
+  } = useStudentRisks(courseId, staff && Boolean(courseId));
 
   const {
     data: courseSummary,
+    isError: summaryError,
     isLoading: isLoadingCourseSummary,
     // isRefetching: isRefetchingCourseSummary,
     // refetch: refetchCourseSummary,
-  } = useCourseSummary(courseId, Boolean(courseId));
+  } = useCourseSummary(courseId, staff && Boolean(courseId));
 
   // const handleRefresh = () => {
   //   refetchRiskSummary();
@@ -61,7 +73,7 @@ export default function CourseAnalyticsPage() {
     (isLoadingRiskSummary && isLoadingStudents && isLoadingCourseSummary);
 
   // Check role: Only lecturer / admin should view analytics
-  const isStudent = me?.role === "STUDENT";
+  const isStudent = !staff;
 
   if (isLoadingMe) {
     return (
@@ -140,6 +152,14 @@ export default function CourseAnalyticsPage() {
         </span>
       </nav>
 
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" disabled={recompute.isPending} onClick={() => recompute.mutate()} className="rounded-xl bg-primary px-4 py-2 text-white disabled:opacity-50">
+          {recompute.isPending ? "Đang đánh giá..." : "Tính lại rủi ro"}
+        </button>
+        {recompute.isSuccess && <span>Đã đánh giá {recompute.data} sinh viên.</span>}
+        {recompute.isError && <span role="alert">{recompute.error.message}</span>}
+      </div>
+      {(riskError || studentsError || summaryError) && <p role="alert">Không tải được dữ liệu Analytics. Hãy kiểm tra quyền truy cập hoặc thử lại.</p>}
       {/* Main Content */}
       {isInitialLoading ? (
         <div className="flex h-64 items-center justify-center">
@@ -161,6 +181,7 @@ export default function CourseAnalyticsPage() {
           {/* Student Risk List & Notification Actions */}
           <section className="pt-2">
             <StudentRiskTable
+              courseId={courseId}
               students={studentRisks}
               isLoading={isLoadingStudents}
             />

@@ -22,8 +22,9 @@ public class AttemptController {
 
     @Operation(summary = "Start an attempt, or resume the in-progress one (student only)")
     @PostMapping
-    public AttemptStart start(@PathVariable @Positive Long courseId, @PathVariable @Positive Long quizId) {
-        return service.start(courseId, quizId);
+    public AttemptStart start(@PathVariable @Positive Long courseId, @PathVariable @Positive Long quizId,
+                              @RequestBody(required = false) StartRequest request) {
+        return service.start(courseId, quizId, request == null ? null : request.password());
     }
 
     @Operation(summary = "Autosave the answers of an in-progress attempt (student only)")

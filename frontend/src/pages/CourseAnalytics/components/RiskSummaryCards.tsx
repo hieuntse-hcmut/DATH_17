@@ -32,25 +32,6 @@ export function RiskSummaryCards({
   const mediumPct = totalAssessed > 0 ? (mediumCount / totalAssessed) * 100 : 0;
   const lowPct = totalAssessed > 0 ? (lowCount / totalAssessed) * 100 : 0;
 
-  const getScoreLevelBadge = (score: number) => {
-    if (score >= 60) {
-      return {
-        label: t("status.high"),
-        bg: "bg-red-500 text-red-600 dark:text-red-400 border-red-500",
-      };
-    }
-    if (score >= 30) {
-      return {
-        label: t("status.medium"),
-        bg: "bg-amber-500 text-amber-600 dark:text-amber-400 border-amber-500",
-      };
-    }
-    return {
-      label: t("status.low"),
-      bg: "bg-emerald-500 text-emerald-600 dark:text-emerald-400 border-emerald-500",
-    };
-  };
-
   return (
     <div className="space-y-6">
       {/* Visual Risk Distribution Bar & Learning Progress Combined */}
@@ -62,17 +43,14 @@ export function RiskSummaryCards({
               {t("cards.distributionTitle")}
             </h3>
             <p className="text-xs text-fg-subtle mt-0.5">
-              Điểm trung bình của: {totalAssessed} sinh viên đã được đánh giá là {avgScore.toFixed(1)}%
+              Điểm trung bình của: {totalAssessed} sinh viên đã được đánh giá là {totalAssessed ? `${avgScore.toFixed(1)}%` : "—"}
             </p>
 
             {/* Distribution Bar */}
             <div className="mt-4 h-3.5 w-full rounded-full bg-surface-muted overflow-hidden flex">
-              {avgScore > 0 && (
-                <div
-                  className={getScoreLevelBadge(avgScore).bg}
-                  style={{ width: `${avgScore.toFixed(1)}%` }}
-                />
-              )}
+              <div className="bg-red-500" style={{ width: `${highPct}%` }} />
+              <div className="bg-amber-400" style={{ width: `${mediumPct}%` }} />
+              <div className="bg-emerald-500" style={{ width: `${lowPct}%` }} />
             </div>
           </div>
 

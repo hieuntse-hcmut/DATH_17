@@ -11,14 +11,18 @@
     "start": "Làm bài",
     "notOpen": "Chưa mở",
     "closed": "Đã đóng",
-    "status": { "DRAFT": "Bản nháp", "PUBLISHED": "Đang mở" },
+    "status": {
+      "DRAFT": "Bản nháp",
+      "PUBLISHED": "Đang mở"
+    },
     "backToCourse": "Về khóa học",
     "history": "Lịch sử làm bài",
     "hideHistory": "Ẩn lịch sử",
     "attemptsUsed": "Đã dùng {{used}}/{{max}} lượt",
     "continue": "Tiếp tục làm bài",
     "noAttemptsLeft": "Hết lượt",
-    "edit": "Chỉnh sửa"
+    "edit": "Chỉnh sửa",
+    "view": "Xem"
   },
   "attempt": {
     "windowTitle": "Làm bài kiểm tra",
@@ -36,7 +40,11 @@
     "timeLeft": "Thời gian còn lại",
     "submitError": "Nộp bài chưa thành công. Vui lòng thử lại.",
     "retry": "Thử lại",
-    "submitting": "Đang nộp bài…"
+    "submitting": "Đang nộp bài…",
+    "selectAll": "Chọn tất cả đáp án đúng",
+    "saveAndExit": "Lưu và thoát",
+    "saving": "Đang lưu…",
+    "saveFailed": "Không thể lưu lên máy chủ. Bài làm tạm vẫn được giữ trên trình duyệt; hãy thử lại."
   },
   "palette": {
     "title": "Bảng câu hỏi ({{total}} câu)",
@@ -65,10 +73,10 @@
   "intro": {
     "start": "Bắt đầu / tiếp tục làm bài",
     "rules": "Lưu ý",
-    "ruleFullscreen": "Bài thi chạy toàn màn hình, phải nộp bài mới thoát ra được.",
+    "ruleFullscreen": "Bài thi có thể ở chế độ toàn màn hình. Có thể lưu và thoát mà không cần nộp bài.",
     "ruleTimer": "Đồng hồ tính theo máy chủ: tải lại trang không làm đồng hồ chạy lại từ đầu.",
-    "ruleLeave": "Không dùng nút Back/Forward của trình duyệt trong lúc làm bài.",
-    "ruleAuto": "Hết giờ hệ thống sẽ tự nộp bài.",
+    "ruleLeave": "Có thể thoát và vào làm tiếp nếu vẫn còn thời gian; đồng hồ không tạm dừng.",
+    "ruleAuto": "Đáp án tự động lưu. Hết giờ hệ thống chấm bài theo các đáp án đã lưu.",
     "noLimit": "Không giới hạn thời gian"
   },
   "fullscreen": {
@@ -110,6 +118,49 @@
     "publish": "Xuất bản",
     "errSave": "Lưu bài kiểm tra không thành công. Vui lòng thử lại.",
     "errSaveAlert": "Đã xảy ra lỗi. Có thể bạn quên chọn đáp án đúng.",
-    "publishSuccess": "Xuất bản bài kiểm tra thành công."
+    "publishSuccess": "Xuất bản bài kiểm tra thành công.",
+    "bank": "Ngân hàng câu hỏi",
+    "selectBank": "Chọn câu hỏi có sẵn",
+    "password": "Mật khẩu bài kiểm tra (để trống để giữ nguyên)",
+    "shuffleQuestions": "Trộn thứ tự câu hỏi",
+    "searchQuestions": "Tìm câu hỏi",
+    "confirmDelete": "Xóa câu hỏi chưa được sử dụng?",
+    "addQuestion": "Tạo câu hỏi",
+    "editQuestion": "Sửa câu hỏi",
+    "questionType": "Loại câu hỏi",
+    "singleChoice": "Một đáp án",
+    "multipleChoice": "Nhiều đáp án",
+    "trueFalse": "Đúng / Sai",
+    "removePassword": "Bỏ yêu cầu mật khẩu",
+    "publishedReadOnly": "Bài kiểm tra đã xuất bản chỉ có thể xem, không thể chỉnh sửa."
+  },
+  "stats": {
+    "title": "Thống kê bài kiểm tra",
+    "enrolled": "Đã ghi danh",
+    "participants": "Đã tham gia",
+    "submissions": "Bài đã chấm",
+    "average": "Điểm trung bình",
+    "highest": "Cao nhất",
+    "lowest": "Thấp nhất",
+    "empty": "Chưa có lượt làm",
+    "student": "Sinh viên",
+    "attempt": "Lượt làm",
+    "status": "Trạng thái",
+    "score": "Điểm",
+    "submitted": "Nộp lúc",
+    "description": "Thống kê điểm và thời gian làm từng lượt của sinh viên.",
+    "attemptHistory": "Danh sách các lần làm bài",
+    "started": "Bắt đầu lúc",
+    "elapsed": "Thời gian làm",
+    "export": "Xuất CSV",
+    "search": "Tìm theo tên tài khoản sinh viên",
+    "filter": "Lọc trạng thái",
+    "all": "Tất cả",
+    "finished": "Đã nộp",
+    "inProgress": "Đang làm",
+    "loading": "Đang tải dữ liệu thống kê…",
+    "loadError": "Không thể tải dữ liệu thống kê",
+    "retry": "Tải lại",
+    "rows": "Hiển thị {{count}} lượt làm"
   }
 }
