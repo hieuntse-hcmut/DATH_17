@@ -37,7 +37,15 @@ public class NotificationService {
 
     @Transactional
     public Notification notify(Long recipientId, NotificationType type, String title, String message, String link) {
-        return notificationRepository.save(new Notification(recipientId, type, title, message, link));
+        return notificationRepository.save(new Notification(recipientId, type, title, message, canonicalizeLink(link)));
+    }
+
+    /** Keep newly-created links compatible with the frontend lesson route. */
+    private static String canonicalizeLink(String link) {
+        if (link != null && link.matches("^/courses/\\d+/?$")) {
+            return link.replaceFirst("/?$", "/lessons");
+        }
+        return link;
     }
 
     @Transactional(readOnly = true)

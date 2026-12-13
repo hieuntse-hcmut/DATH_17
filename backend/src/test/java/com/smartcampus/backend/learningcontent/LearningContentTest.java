@@ -207,6 +207,17 @@ class LearningContentTest {
 
             verify(chapterRepository).delete(chapter);
         }
+
+        @Test
+        void shouldNotDeleteChapterWithLearningData() {
+            Chapter chapter = new Chapter(10L, "A", 0);
+            when(chapterRepository.findById(1L)).thenReturn(Optional.of(chapter));
+            when(chapterRepository.countLearningDataByChapterId(1L)).thenReturn(1L);
+
+            assertHttpStatus(HttpStatus.CONFLICT, () -> service.deleteChapter(10L, 1L, user));
+
+            verify(chapterRepository, never()).delete(any());
+        }
     }
 
     // ============================
@@ -430,6 +441,18 @@ class LearningContentTest {
             service.deleteLesson(10L, 2L, 3L, user);
 
             verify(lessonRepository).delete(lesson);
+        }
+
+        @Test
+        void shouldNotDeleteLessonWithLearningData() {
+            chapterExists();
+            Lesson lesson = new Lesson(2L, "A", 0);
+            when(lessonRepository.findById(3L)).thenReturn(Optional.of(lesson));
+            when(lessonRepository.countLearningDataByLessonId(3L)).thenReturn(1L);
+
+            assertHttpStatus(HttpStatus.CONFLICT, () -> service.deleteLesson(10L, 2L, 3L, user));
+
+            verify(lessonRepository, never()).delete(any());
         }
     }
 

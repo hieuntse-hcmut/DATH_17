@@ -5,6 +5,7 @@ import { faPlay } from "@fortawesome/free-solid-svg-icons";
 
 import type { CourseProgress, DashboardCourse } from "../services/home.type";
 import ProgressBar from "./ProgressBar";
+import { getCourseCover } from "~/utils/courseCover";
 
 interface Props {
     course: DashboardCourse;
@@ -33,8 +34,10 @@ export default function ContinueLearningCard({ course, progress }: Props) {
                     type="button"
                     aria-label={t("continue.resume")}
                     onClick={() => navigate(destination)}
-                    className="relative aspect-video overflow-hidden rounded-2xl bg-linear-to-br from-primary to-secondary"
+                    className="relative aspect-video overflow-hidden rounded-2xl bg-primary"
                 >
+                    <img src={getCourseCover(course.courseTitle, course.courseId)} alt="" className="absolute inset-0 h-full w-full object-cover opacity-80" />
+                    <span className="absolute inset-0 bg-black/20" />
                     <span className="absolute inset-0 grid place-items-center text-on-primary">
                         <FontAwesomeIcon icon={faPlay} className="text-3xl" />
                     </span>

@@ -6,6 +6,7 @@ import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.time.LocalDateTime;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import java.util.List;
@@ -190,7 +191,11 @@ public class AssessmentService {
     }
 
     private String hashPassword(String password) {
-        return password == null || password.isBlank() ? null : passwordEncoder.encode(password);
+        if (password == null || password.isBlank()) return null;
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password too long");
+        }
+        return passwordEncoder.encode(password);
     }
 
     @Transactional

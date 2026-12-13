@@ -83,7 +83,7 @@ api.interceptors.response.use(
       redirectToLogin()
     }
 
-    const serverMessage = error.response?.data?.error_message
+    const serverMessage = error.response?.data?.error_message || (error.response?.data as ApiEnvelope & { message?: string } | undefined)?.message
     if (serverMessage) error.message = serverMessage
 
     return Promise.reject(error)

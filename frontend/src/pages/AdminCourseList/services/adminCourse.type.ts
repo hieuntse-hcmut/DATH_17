@@ -1,4 +1,4 @@
-export type PublicationState = "DRAFT" | "PUBLISHED" | "ARCHIVED";
+export type PublicationState = "DRAFT" | "PENDING_REVIEW" | "PUBLISHED" | "ARCHIVED";
 
 export interface ICourseResponse {
   id: number;
@@ -6,12 +6,13 @@ export interface ICourseResponse {
   description: string | null;
   publicationState: PublicationState;
   enrollmentOpen: boolean;
+  reviewNote: string | null;
   createdBy: number;
   createdAt: string;
   updatedAt: string;
 }
 
-export type UpdateCoursePayload = Pick<ICourseResponse, "title" | "description" | "publicationState" | "enrollmentOpen">;
+export type UpdateCoursePayload = Pick<ICourseResponse, "title" | "description" | "publicationState" | "enrollmentOpen" | "reviewNote">;
 
 export type PublicationFilter = PublicationState | "ALL";
 export type EnrollmentFilter = "ALL" | "OPEN" | "CLOSED";

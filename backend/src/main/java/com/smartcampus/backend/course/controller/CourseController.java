@@ -45,7 +45,7 @@ public class CourseController {
         return service.findById(id);
     }
 
-    /** Only lecturers and admins create courses; the creator is the logged-in user. */
+    /** Only lecturers create private drafts; an administrator must approve publication. */
     @PostMapping
     @PreAuthorize("hasRole('LECTURER')")
     public ResponseEntity<CourseResponse> create(@Valid @RequestBody CreateCourseRequest request) {

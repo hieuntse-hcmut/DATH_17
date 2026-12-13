@@ -32,6 +32,9 @@ public class Course {
     @Column(name = "is_enrollment_open", nullable = false)
     private boolean enrollmentOpen;
 
+    @Column(name = "review_note", columnDefinition = "TEXT")
+    private String reviewNote;
+
     @Column(name = "created_by", nullable = false, updatable = false)
     private Long createdBy;
 
@@ -59,15 +62,17 @@ public class Course {
     public String getDescription() { return description; }
     public PublicationState getPublicationState() { return publicationState; }
     public boolean isEnrollmentOpen() { return enrollmentOpen; }
+    public String getReviewNote() { return reviewNote; }
     public Long getCreatedBy() { return createdBy; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
 
     public void update(String title, String description, PublicationState publicationState,
-                       boolean enrollmentOpen) {
+                       boolean enrollmentOpen, String reviewNote) {
         this.title = title;
         this.description = description;
         this.publicationState = publicationState;
         this.enrollmentOpen = enrollmentOpen;
+        this.reviewNote = reviewNote;
     }
 }

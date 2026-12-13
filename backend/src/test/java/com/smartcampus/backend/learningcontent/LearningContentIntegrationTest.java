@@ -264,7 +264,7 @@ class LearningContentIntegrationTest {
     }
 
     @Test
-    void adminCanCreateChapter() throws Exception {
+    void adminCannotCreateChapterBecauseContentIsLecturerOwned() throws Exception {
         call(
                 "admin_a",
                 post(chaptersUrl())
@@ -275,7 +275,7 @@ class LearningContentIntegrationTest {
                                   "orderIndex": 900
                                 }
                                 """)
-        ).andExpect(status().isCreated());
+        ).andExpect(status().isForbidden());
     }
 
     // ============================

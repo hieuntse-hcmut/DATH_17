@@ -97,23 +97,45 @@ export default function CourseDetailPage() {
         return () => window.removeEventListener("resize", measure);
     }, [data]);
 
+    const goTo = (id: number) => {
+        navigate(`/courses/${courseId}/lessons/${id}`);
+        setTocOpen(false);
+    };
+
     // --- Early returns (sau tất cả hooks) ---
     if (isMeLoading || isLoading || !data || !chapters) {
         return <div className="p-8 text-center text-fg-muted">...</div>;
     }
 
     if (!current) {
+        if (!isStudent) {
+            return (
+                <div className="mx-auto w-full max-w-5xl space-y-5 px-4 py-8">
+                    <Link to="/my-courses" className="text-sm text-link">← Khóa học của tôi</Link>
+                    <div>
+                        <h1 className="text-2xl font-bold text-fg">{course?.title ?? "Khóa học mới"}</h1>
+                        <p className="mt-1 text-sm text-fg-muted">Khóa học chưa có bài học. Hãy tạo chương đầu tiên, sau đó thêm lesson vào chương đó.</p>
+                    </div>
+                    <CurriculumPanel
+                        chapters={chapters}
+                        currentLessonId={0}
+                        completedIds={completedIds}
+                        completedCount={0}
+                        totalLessons={0}
+                        onSelectLesson={goTo}
+                        isStudent={false}
+                        courseId={courseId}
+                        courseTitle={course?.title}
+                    />
+                </div>
+            );
+        }
         return (
             <div className="p-8 text-center text-fg-muted">{t("notFound")}</div>
         );
     }
 
     const index = flat.findIndex((l) => l.id === current.id);
-
-    const goTo = (id: number) => {
-        navigate(`/courses/${courseId}/lessons/${id}`);
-        setTocOpen(false);
-    };
 
     // Bài vừa bấm "đã hiểu" ở FE nhưng server chưa ghi nhận
     const extraDone = [...completedIds].filter(
@@ -194,6 +216,11 @@ export default function CourseDetailPage() {
                 <span className="truncate font-semibold text-fg">
                     {current.title}
                 </span>
+                {me?.role === "LECTURER" && (
+                    <Link to={`/courses/${courseId}/roster`} className="ml-auto text-link">
+                        Danh sách sinh viên
+                    </Link>
+                )}
             </nav>
 
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">

@@ -14,8 +14,13 @@ import java.util.List;
 
 import com.smartcampus.backend.user.entity.User;
 import com.smartcampus.backend.user.entity.UserRole;
+import com.smartcampus.backend.user.entity.UserStatus;
+import com.smartcampus.backend.notification.entity.NotificationType;
+import com.smartcampus.backend.notification.service.NotificationService;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.smartcampus.backend.user.repository.UserRepository;
@@ -30,25 +35,30 @@ public class CourseService {
     private final LearningProgressRepository learningProgressRepository;
     private final UserRepository userRepository;
     private final CourseAccess access;
+    private final NotificationService notificationService;
 
     public CourseService(
             CourseRepository repository,
             LearningProgressRepository learningProgressRepository,
             UserRepository userRepository,
-            CourseAccess access
+            CourseAccess access,
+            NotificationService notificationService
     ) {
         this.repository = repository;
         this.learningProgressRepository = learningProgressRepository;
         this.userRepository = userRepository;
         this.access = access;
+        this.notificationService = notificationService;
     }
 
-    /** Students only see the PUBLISHED catalog; lecturers and admins see every course. */
+    /** Admins see every course; lecturers see managed courses; students see the published catalog. */
     @Transactional(readOnly = true)
     public List<CourseResponse> findAll() {
         List<Course> courses = access.hasRole("STUDENT")
                 ? repository.findByPublicationState(PublicationState.PUBLISHED, BY_ID)
-                : repository.findAll(BY_ID);
+                : access.hasRole("LECTURER")
+                    ? repository.findManagedByLecturerId(access.userId())
+                    : repository.findAll(BY_ID);
         return courses.stream().map(CourseResponse::from).toList();
     }
 
@@ -66,9 +76,8 @@ public class CourseService {
     @Transactional
     public CourseResponse create(CreateCourseRequest request) {
         Long creatorId = access.userId();
-        Course course = new Course(request.title().trim(), request.description(),
-                request.publicationState() == null ? PublicationState.DRAFT : request.publicationState(),
-                Boolean.TRUE.equals(request.enrollmentOpen()), creatorId);
+        // A lecturer can only create a private draft. Publishing and opening enrollment need admin approval.
+        Course course = new Course(request.title().trim(), request.description(), PublicationState.DRAFT, false, creatorId);
         return CourseResponse.from(repository.saveAndFlush(course));
     }
 
@@ -77,9 +86,51 @@ public class CourseService {
     public CourseResponse update(Long id, UpdateCourseRequest request) {
         access.requireStaff(id);
         Course course = requireCourse(id);
-        course.update(request.title().trim(), request.description(), request.publicationState(),
-                request.enrollmentOpen());
-        return CourseResponse.from(repository.saveAndFlush(course));
+        PublicationState previousState = course.getPublicationState();
+        boolean admin = access.hasRole("ADMIN");
+        PublicationState targetState = request.publicationState();
+        boolean targetEnrollmentOpen = request.enrollmentOpen();
+        String reviewNote = request.reviewNote();
+
+        if (!admin) {
+            if (targetState != PublicationState.DRAFT && targetState != PublicationState.PENDING_REVIEW) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Only an administrator can publish or archive a course");
+            }
+            if (targetEnrollmentOpen) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Only an administrator can open course enrollment");
+            }
+            // Lecturer notes must not impersonate the administrator's review feedback.
+            reviewNote = course.getReviewNote();
+        } else if (targetState != PublicationState.PUBLISHED) {
+            targetEnrollmentOpen = false;
+        }
+
+        course.update(request.title().trim(), request.description(), targetState,
+                targetEnrollmentOpen, reviewNote);
+        Course saved = repository.saveAndFlush(course);
+        if (previousState != targetState) {
+            String action = admin
+                    ? "COURSE_" + targetState.name()
+                    : "COURSE_SUBMITTED_FOR_REVIEW";
+            repository.insertApprovalAudit(access.userId(), saved.getCreatedBy(), action, reviewNote);
+            if (!admin && targetState == PublicationState.PENDING_REVIEW) {
+                notifyAdministratorsOfReviewRequest(saved);
+            }
+        }
+        return CourseResponse.from(saved);
+    }
+
+    private void notifyAdministratorsOfReviewRequest(Course course) {
+        userRepository.findByRoleAndStatus(UserRole.ADMIN, UserStatus.ACTIVE)
+                .forEach(admin -> notificationService.notify(
+                        admin.getId(),
+                        NotificationType.SYSTEM,
+                        "Course awaiting approval",
+                        "Lecturer submitted \"" + course.getTitle() + "\" for approval.",
+                        "/admin/courses"
+                ));
     }
 
     private Course requireCourse(Long id) {
@@ -135,7 +186,7 @@ public class CourseService {
 
     private List<MyCourseResponse> getLecturerCourses(Long lecturerId) {
 
-        List<Course> courses = repository.findByCreatedBy(lecturerId);
+        List<Course> courses = repository.findManagedByLecturerId(lecturerId);
 
         String instructorName = userRepository.findById(lecturerId)
                 .map(User::getFullName)

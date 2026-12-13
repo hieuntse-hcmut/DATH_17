@@ -19,6 +19,12 @@ interface NotificationModalProps {
 
 type FilterTab = 'all' | 'courses' | 'discussion' | 'unread'
 
+const resolveNotificationLink = (link?: string) => {
+    if (!link) return undefined
+    const match = link.match(/^\/courses\/(\d+)\/?$/)
+    return match ? `/courses/${match[1]}/lessons` : link
+}
+
 export default function NotificationModal({ isOpen, onClose }: NotificationModalProps) {
     const { t } = useTranslation()
     const navigate = useNavigate()
@@ -55,7 +61,9 @@ export default function NotificationModal({ isOpen, onClose }: NotificationModal
                 return
             }
         }
-        if (item.link) navigate(item.link)
+        const destination = resolveNotificationLink(item.link)
+        onClose()
+        if (destination) navigate(destination)
     }
 
     return (

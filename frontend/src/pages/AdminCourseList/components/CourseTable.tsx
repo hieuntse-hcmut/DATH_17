@@ -10,6 +10,7 @@ import type { ICourseResponse } from "../services/adminCourse.type";
 
 interface CourseTableProps {
   courses: ICourseResponse[];
+  activeEnrollmentByCourse: Map<number, number>;
   isLoading: boolean;
   onViewDetail: (course: ICourseResponse) => void;
   onAction?: (course: ICourseResponse) => void;
@@ -18,6 +19,7 @@ interface CourseTableProps {
 
 export const CourseTable: React.FC<CourseTableProps> = ({
   courses,
+  activeEnrollmentByCourse,
   isLoading,
   onViewDetail,
   onAction,
@@ -84,6 +86,7 @@ export const CourseTable: React.FC<CourseTableProps> = ({
             <tr className="border-b border-border bg-surface-muted/50 text-[11px] font-semibold uppercase tracking-wider text-fg-subtle">
               <th className="py-3 px-4 w-16">{t("table.columns.id")}</th>
               <th className="py-3 px-4 min-w-[240px]">{t("table.columns.course")}</th>
+              <th className="py-3 px-4 text-center whitespace-nowrap">Đang học</th>
               <th className="py-3 px-4 text-right min-w-[170px]">{t("table.columns.actions")}</th>
             </tr>
           </thead>
@@ -114,6 +117,10 @@ export const CourseTable: React.FC<CourseTableProps> = ({
                         {course.description || "—"}
                       </p>
                     </div>
+                  </td>
+
+                  <td className="py-3.5 px-4 text-center text-sm font-semibold text-fg">
+                    {activeEnrollmentByCourse.get(course.id) ?? "—"}
                   </td>
 
                   {/* Actions */}

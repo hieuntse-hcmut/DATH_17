@@ -152,6 +152,13 @@ public class ChapterService {
             );
         }
 
+        if (chapterRepository.countLearningDataByChapterId(chapterId) > 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "CHAPTER_HAS_LEARNING_DATA: Cannot delete a chapter with learner progress or activity"
+            );
+        }
+
         chapterRepository.delete(chapter);
     }
 

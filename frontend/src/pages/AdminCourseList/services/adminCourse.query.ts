@@ -8,6 +8,9 @@ export const useGetCourses = () => {
   return useQuery({
     queryKey: ADMIN_COURSES_QUERY_KEY,
     queryFn: getCourses,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
   });
 };
 

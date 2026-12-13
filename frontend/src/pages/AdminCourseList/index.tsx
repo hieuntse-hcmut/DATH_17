@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -12,6 +13,7 @@ import {
 import { useMe } from "~/services/me.query";
 import { useToast } from "~/components/Toast";
 import { useGetCourses, useUpdateCourse } from "./services/adminCourse.query";
+import { getApi } from "~/config/axiosClient";
 import type {
   ICourseResponse,
   PublicationFilter,
@@ -30,6 +32,8 @@ const normalize = (str: string) =>
     .replace(/đ/g, "d")
     .toLowerCase();
 
+type CourseAnalytics = { courseId: number; activeEnrollments: number };
+
 export default function AdminCourseList() {
   const { t } = useTranslation("adminCourseList");
   const { data: me } = useMe();
@@ -44,6 +48,14 @@ export default function AdminCourseList() {
     isError,
     error,
   } = useGetCourses();
+  const analytics = useQuery({
+    queryKey: ["admin-course-enrollment-counts"],
+    queryFn: () => getApi<CourseAnalytics[]>("/analytics/courses"),
+  });
+  const activeEnrollmentByCourse = useMemo(
+    () => new Map((analytics.data ?? []).map((course) => [course.courseId, course.activeEnrollments])),
+    [analytics.data],
+  );
 
   // Filter & Search states
   const [search, setSearch] = useState("");
@@ -160,12 +172,36 @@ export default function AdminCourseList() {
           description: course.description,
           publicationState: course.publicationState,
           enrollmentOpen: !course.enrollmentOpen,
+          reviewNote: course.reviewNote,
         },
       });
       toast.success(course.enrollmentOpen ? "Đã đóng đăng ký khóa học." : "Đã mở đăng ký khóa học.");
       handleCloseDetail();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Không thể cập nhật khóa học.");
+    }
+  };
+
+  const handlePublicationStateChange = async (
+    course: ICourseResponse,
+    publicationState: ICourseResponse["publicationState"],
+    reviewNote?: string,
+  ) => {
+    try {
+      await updateCourse.mutateAsync({
+        courseId: course.id,
+        payload: {
+          title: course.title,
+          description: course.description,
+          publicationState,
+          enrollmentOpen: course.enrollmentOpen,
+          reviewNote: reviewNote ?? course.reviewNote,
+        },
+      });
+      toast.success("Đã cập nhật trạng thái xuất bản.");
+      handleCloseDetail();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Không thể cập nhật trạng thái.");
     }
   };
 
@@ -256,6 +292,7 @@ export default function AdminCourseList() {
       {/* Courses Table */}
       <CourseTable
         courses={paginatedCourses}
+        activeEnrollmentByCourse={activeEnrollmentByCourse}
         isLoading={isLoading}
         onViewDetail={handleOpenDetail}
         onAction={handleAction}
@@ -278,6 +315,7 @@ export default function AdminCourseList() {
         isOpen={isDetailOpen}
         onClose={handleCloseDetail}
         onAction={handleAction}
+        onUpdate={handlePublicationStateChange}
       />
     </div>
   );
