@@ -44,7 +44,7 @@ public class LearningMaterialController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'LECTURER')")
+    @PreAuthorize("hasRole('LECTURER')")
     @ResponseStatus(HttpStatus.CREATED)
     public LearningMaterialResponse createMaterial(
             @PathVariable Long courseId,
@@ -60,7 +60,7 @@ public class LearningMaterialController {
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('ADMIN', 'LECTURER')")
+    @PreAuthorize("hasRole('LECTURER')")
     @ResponseStatus(HttpStatus.CREATED)
     public LearningMaterialResponse uploadMaterial(
             @PathVariable Long courseId,
@@ -74,7 +74,7 @@ public class LearningMaterialController {
     }
 
     @PutMapping(value = "/{materialId}/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('ADMIN', 'LECTURER')")
+    @PreAuthorize("hasRole('LECTURER')")
     public LearningMaterialResponse replaceUploadedMaterial(
             @PathVariable Long courseId,
             @PathVariable Long chapterId,
@@ -104,7 +104,7 @@ public class LearningMaterialController {
     }
 
     @PutMapping("/{materialId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'LECTURER')")
+    @PreAuthorize("hasRole('LECTURER')")
     public LearningMaterialResponse updateMaterial(
             @PathVariable Long courseId,
             @PathVariable Long chapterId,
@@ -120,7 +120,7 @@ public class LearningMaterialController {
     }
 
     @DeleteMapping("/{materialId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'LECTURER')")
+    @PreAuthorize("hasRole('LECTURER')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteMaterial(
             @PathVariable Long courseId,

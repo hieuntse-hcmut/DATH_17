@@ -11,6 +11,8 @@ export interface ICourseResponse {
   updatedAt: string;
 }
 
+export type UpdateCoursePayload = Pick<ICourseResponse, "title" | "description" | "publicationState" | "enrollmentOpen">;
+
 export type PublicationFilter = PublicationState | "ALL";
 export type EnrollmentFilter = "ALL" | "OPEN" | "CLOSED";
 export type CourseSortOption =

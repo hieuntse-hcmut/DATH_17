@@ -47,7 +47,7 @@ public class CourseController {
 
     /** Only lecturers and admins create courses; the creator is the logged-in user. */
     @PostMapping
-    @PreAuthorize("hasAnyRole('LECTURER', 'ADMIN')")
+    @PreAuthorize("hasRole('LECTURER')")
     public ResponseEntity<CourseResponse> create(@Valid @RequestBody CreateCourseRequest request) {
         CourseResponse response = service.create(request);
         return ResponseEntity.created(URI.create("/api/courses/" + response.id())).body(response);

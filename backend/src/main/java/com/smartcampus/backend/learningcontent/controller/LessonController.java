@@ -34,7 +34,7 @@ public class LessonController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'LECTURER')")
+    @PreAuthorize("hasRole('LECTURER')")
     @ResponseStatus(HttpStatus.CREATED)
     public LessonResponse createLesson(
             @PathVariable Long courseId,
@@ -48,7 +48,7 @@ public class LessonController {
     }
 
     @PutMapping("/{lessonId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'LECTURER')")
+    @PreAuthorize("hasRole('LECTURER')")
     public LessonResponse updateLesson(
             @PathVariable Long courseId,
             @PathVariable Long chapterId,
@@ -63,7 +63,7 @@ public class LessonController {
     }
 
     @DeleteMapping("/{lessonId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'LECTURER')")
+    @PreAuthorize("hasRole('LECTURER')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteLesson(
             @PathVariable Long courseId,

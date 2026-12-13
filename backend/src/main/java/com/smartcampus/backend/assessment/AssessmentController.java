@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Positive;
 import java.net.URI;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -31,6 +32,7 @@ public class AssessmentController {
 
     @Operation(summary = "Create a question with options")
     @PostMapping("/questions")
+    @PreAuthorize("hasRole('LECTURER')")
     public ResponseEntity<QuestionView> createQuestion(@PathVariable @Positive Long courseId,
                                                         @Valid @RequestBody QuestionInput input) {
         QuestionView result = service.createQuestion(courseId, input);
@@ -39,6 +41,7 @@ public class AssessmentController {
 
     @Operation(summary = "Replace a question and its options; blocked once used by a quiz")
     @PutMapping("/questions/{questionId}")
+    @PreAuthorize("hasRole('LECTURER')")
     public QuestionView updateQuestion(@PathVariable @Positive Long courseId,
                                        @PathVariable @Positive Long questionId,
                                        @Valid @RequestBody QuestionInput input) {
@@ -47,6 +50,7 @@ public class AssessmentController {
 
     @Operation(summary = "Delete an unused question")
     @DeleteMapping("/questions/{questionId}")
+    @PreAuthorize("hasRole('LECTURER')")
     public ResponseEntity<Void> deleteQuestion(@PathVariable @Positive Long courseId,
                                                @PathVariable @Positive Long questionId) {
         service.deleteQuestion(courseId, questionId);
@@ -62,6 +66,7 @@ public class AssessmentController {
 
     @Operation(summary = "Create and attach a question to a draft quiz")
     @PostMapping("/quizzes/{quizId}/questions")
+    @PreAuthorize("hasRole('LECTURER')")
     public QuestionView createQuizQuestion(@PathVariable @Positive Long courseId,
                                            @PathVariable @Positive Long quizId,
                                            @Valid @RequestBody QuestionInput input) {
@@ -70,6 +75,7 @@ public class AssessmentController {
 
     @Operation(summary = "Edit a draft quiz question without changing other quizzes")
     @PutMapping("/quizzes/{quizId}/questions/{questionId}")
+    @PreAuthorize("hasRole('LECTURER')")
     public QuestionView updateQuizQuestion(@PathVariable @Positive Long courseId,
                                            @PathVariable @Positive Long quizId,
                                            @PathVariable @Positive Long questionId,
@@ -79,6 +85,7 @@ public class AssessmentController {
 
     @Operation(summary = "Detach question from a draft quiz")
     @DeleteMapping("/quizzes/{quizId}/questions/{questionId}")
+    @PreAuthorize("hasRole('LECTURER')")
     public ResponseEntity<Void> deleteQuizQuestion(@PathVariable @Positive Long courseId,
                                                    @PathVariable @Positive Long quizId,
                                                    @PathVariable @Positive Long questionId) {
@@ -88,6 +95,7 @@ public class AssessmentController {
 
     @Operation(summary = "Create a draft quiz from course question IDs")
     @PostMapping("/quizzes")
+    @PreAuthorize("hasRole('LECTURER')")
     public ResponseEntity<QuizView> createQuiz(@PathVariable @Positive Long courseId,
                                                 @Valid @RequestBody QuizInput input) {
         QuizView result = service.createQuiz(courseId, input);
@@ -97,6 +105,7 @@ public class AssessmentController {
 
     @Operation(summary = "Update a draft quiz")
     @PutMapping("/quizzes/{quizId}")
+    @PreAuthorize("hasRole('LECTURER')")
     public QuizView updateQuiz(@PathVariable @Positive Long courseId,
                                @PathVariable @Positive Long quizId,
                                @Valid @RequestBody QuizInput input) {
@@ -112,6 +121,7 @@ public class AssessmentController {
 
     @Operation(summary = "Publish a draft quiz")
     @PostMapping("/quizzes/{quizId}/publish")
+    @PreAuthorize("hasRole('LECTURER')")
     public QuizView publish(@PathVariable @Positive Long courseId, @PathVariable @Positive Long quizId) {
         return service.publish(courseId, quizId);
     }

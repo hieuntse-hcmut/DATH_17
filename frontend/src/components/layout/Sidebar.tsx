@@ -4,12 +4,15 @@ import { Link, useLocation } from "react-router"
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
 import { accessTokenStorage } from "~/config/accessTokenStorage"
 import { useGetUnreadNotificationCount } from "~/services/notification/notification.query"
+import { useMe } from "~/services/me.query"
 import {
   faHouse,
   faGraduationCap,
   faClipboardList,
   faBell,
   faCalendarDays,
+  faUsers,
+  faBookOpen,
 } from "@fortawesome/free-solid-svg-icons"
 
 interface SidebarProps {
@@ -17,7 +20,7 @@ interface SidebarProps {
   onCloseNotification?: () => void
 }
 
-type ActiveItem = "trang-chu" | "khoa-hoc" | "bai-kiem-tra" | "thong-bao" | "thao-luan"
+type ActiveItem = "trang-chu" | "khoa-hoc" | "bai-kiem-tra" | "thong-bao" | "thao-luan" | "quan-tri" | "nguoi-dung" | "quan-ly-khoa-hoc"
 
 const LABEL_CLASS =
   "hidden lg:inline font-['Be_Vietnam_Pro'] font-normal text-[14px] leading-[22px]"
@@ -35,6 +38,9 @@ const getIconWrapperClass = (isActive: boolean) =>
   }`
 
 function getActiveFromPath(pathname: string): ActiveItem {
+  if (pathname === "/admin" || pathname === "/admin/") return "quan-tri"
+  if (pathname.startsWith("/admin/users")) return "nguoi-dung"
+  if (pathname.startsWith("/admin/courses")) return "quan-ly-khoa-hoc"
   if (pathname.startsWith("/quizzes") || /\/courses\/[^/]+\/quizzes(?:\/|$)/.test(pathname)) return "bai-kiem-tra"
   if (pathname.startsWith("/discuss")) return "thao-luan"
   if (pathname.startsWith("/my-courses")) return "khoa-hoc"
@@ -44,6 +50,8 @@ function getActiveFromPath(pathname: string): ActiveItem {
 export default function Sidebar({ onOpenNotification, onCloseNotification }: SidebarProps) {
   const { t } = useTranslation()
   const location = useLocation()
+  const { data: me } = useMe()
+  const isAdmin = me?.role === "ADMIN"
   const unreadCountQuery = useGetUnreadNotificationCount(Boolean(accessTokenStorage.getAccessToken()))
   const unreadCount = unreadCountQuery.data?.unread ?? 0
   const unreadLabel = unreadCount > 99 ? "99+" : unreadCount
@@ -66,6 +74,27 @@ export default function Sidebar({ onOpenNotification, onCloseNotification }: Sid
   return (
     <aside className="fixed bottom-0 left-0 right-0 z-40 flex flex-col lg:absolute lg:top-16 lg:h-[calc(100vh-64px)] lg:w-64 bg-[#F2F3FF] dark:bg-gray-900 border-t lg:border-t-0 lg:border-r border-[#E2E7FF] dark:border-gray-700">
       <nav className="flex flex-row lg:flex-col items-center lg:items-stretch justify-around lg:justify-start gap-0 lg:gap-1 lg:p-3 lg:flex-1">
+        {isAdmin ? (
+          <>
+            <Link to="/admin" onClick={handleNavigate} className={getItemClass(activeItem === "quan-tri")}>
+              <div className={getIconWrapperClass(activeItem === "quan-tri")}><FontAwesomeIcon icon={faHouse} className="w-4 h-4" /></div>
+              <span className={LABEL_CLASS}>Tổng quan</span>
+            </Link>
+            <Link to="/admin/users" onClick={handleNavigate} className={getItemClass(activeItem === "nguoi-dung")}>
+              <div className={getIconWrapperClass(activeItem === "nguoi-dung")}><FontAwesomeIcon icon={faUsers} className="w-4 h-4" /></div>
+              <span className={LABEL_CLASS}>Người dùng</span>
+            </Link>
+            <Link to="/admin/courses" onClick={handleNavigate} className={getItemClass(activeItem === "quan-ly-khoa-hoc")}>
+              <div className={getIconWrapperClass(activeItem === "quan-ly-khoa-hoc")}><FontAwesomeIcon icon={faBookOpen} className="w-4 h-4" /></div>
+              <span className={LABEL_CLASS}>Khóa học</span>
+            </Link>
+            <button type="button" onClick={() => { selectItem("thong-bao"); onOpenNotification?.() }} className={getItemClass(activeItem === "thong-bao")}>
+              <div className={`${getIconWrapperClass(activeItem === "thong-bao")} relative`}><FontAwesomeIcon icon={faBell} className="w-4 h-4" /></div>
+              <span className={`${LABEL_CLASS} flex-1 text-left`}>Thông báo</span>
+            </button>
+          </>
+        ) : (
+          <>
         {/* 1. Trang chủ */}
         <Link to="/" onClick={handleNavigate} className={getItemClass(activeItem === "trang-chu")}>
           <div className={getIconWrapperClass(activeItem === "trang-chu")}>
@@ -118,10 +147,12 @@ export default function Sidebar({ onOpenNotification, onCloseNotification }: Sid
             </span>
           )}
         </button>
+          </>
+        )}
       </nav>
 
       {/* Thông tin học kỳ */}
-      <div className="hidden lg:block p-3 w-full">
+      {!isAdmin && <div className="hidden lg:block p-3 w-full">
         <div className="flex flex-col p-3 gap-1 w-full bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-[#E2E7FF] dark:border-gray-700">
           <div className="flex items-center gap-1 w-full">
             <div className="flex items-center justify-center w-[13.5px]">
@@ -143,7 +174,7 @@ export default function Sidebar({ onOpenNotification, onCloseNotification }: Sid
             </span>
           </div>
         </div>
-      </div>
+      </div>}
     </aside>
   )
 }

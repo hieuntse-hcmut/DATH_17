@@ -2,6 +2,9 @@ import { lazy } from "react";
 import { createBrowserRouter } from "react-router";
 
 import MainLayout from "~/layouts/Main.layout";
+import AdminLayout from "~/layouts/Admin.layout";
+import RequireRole from "~/features/Auth/RequireRole";
+import RoleHome from "~/features/Auth/RoleHome";
 
 // Lazy load components
 const Home = lazy(() => import("~/pages/Home"));
@@ -14,35 +17,48 @@ const QuizList = lazy(() => import("~/pages/Quiz"));
 const QuizAttempt = lazy(() => import("~/pages/Quiz/components/QuizAttempt"));
 const QuestionBank = lazy(() => import("~/pages/Quiz/QuestionBank"));
 const QuizStatistics = lazy(() => import("~/pages/Quiz/QuizStatistics"));
-const Discuss = lazy(() => import("~/components/Discuss"));
+const AdminDashboard = lazy(() => import("~/pages/AdminDashboard"));
+const UserList = lazy(() => import("~/pages/UserList"));
+const AdminCourseList = lazy(() => import("~/pages/AdminCourseList"));
+const Profile = lazy(() => import("~/pages/Profile"));
+const GradesPage = lazy(() => import("~/pages/AcademicRecords").then((module) => ({ default: module.GradesPage })));
+const SchedulePage = lazy(() => import("~/pages/AcademicRecords").then((module) => ({ default: module.SchedulePage })));
 
 export const router = createBrowserRouter([
     {
         path: "/",
         element: <MainLayout />,
         children: [
-            { index: true, element: <Home /> },
-            { path: "my-courses", element: <MyCourses /> },
-            { path: "quizzes", element: <QuizCourses /> },
-            { path: "courses/:courseId/quizzes", element: <QuizList /> },
-            { path: "courses/:courseId/quizzes/:quizId", element: <QuizAttempt /> },
-            { path: "courses/:courseId/quizzes/:quizId/questions", element: <QuestionBank /> },
-            { path: "courses/:courseId/quizzes/:quizId/statistics", element: <QuizStatistics /> },
-            { path: "courses/:courseId/analytics", element: <CourseAnalytics /> },
+            { index: true, element: <RoleHome /> },
             {
-                path: "courses/:courseId/lessons/:lessonId?",
-                element: <CourseDetail />,
+                element: <RequireRole roles={["STUDENT", "LECTURER"]} />,
+                children: [
+                    { path: "dashboard", element: <Home /> },
+                    { path: "profile", element: <Profile /> },
+                    { path: "my-courses", element: <MyCourses /> },
+                    { path: "quizzes", element: <QuizCourses /> },
+                    { path: "courses/:courseId/quizzes", element: <QuizList /> },
+                    { path: "courses/:courseId/quizzes/:quizId", element: <QuizAttempt /> },
+                    { path: "courses/:courseId/quizzes/:quizId/questions", element: <QuestionBank /> },
+                    { path: "courses/:courseId/quizzes/:quizId/statistics", element: <QuizStatistics /> },
+                    { path: "courses/:courseId/lessons/:lessonId?", element: <CourseDetail /> },
+                ],
             },
-            { 
-              path: '/discuss',
-              element: <Discuss />,
-            },
-            //   {
-            //     path: '/example',
-            //     element: <div>Example Page</div>,
-            //     children: []
-            //   } => example routes
+            { element: <RequireRole roles={["STUDENT"]} />, children: [
+                { path: "grades", element: <GradesPage /> },
+                { path: "schedule", element: <SchedulePage /> },
+            ] },
+            { element: <RequireRole roles={["LECTURER"]} />, children: [{ path: "courses/:courseId/analytics", element: <CourseAnalytics /> }] },
         ],
+    },
+    {
+        path: "/admin",
+        element: <RequireRole roles={["ADMIN"]} />,
+        children: [{ element: <AdminLayout />, children: [
+            { index: true, element: <AdminDashboard /> },
+            { path: "users", element: <UserList /> },
+            { path: "courses", element: <AdminCourseList /> },
+        ] }],
     },
     {
         path: "/login",
