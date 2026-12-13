@@ -8,7 +8,8 @@
 -- What this file never does:
 --   * DELETE, TRUNCATE, UPDATE existing business data, or create weak demo users.
 --
--- Prerequisite: Flyway migrations through V8 must have completed. Make an Aiven
+-- Prerequisite: Flyway migrations through V4 must have completed. This version is
+-- compatible with the currently deployed Aiven schema (before V5/V6). Make an Aiven
 -- backup before running any SQL against a production service.
 
 START TRANSACTION;
@@ -98,8 +99,8 @@ WHERE title IN (
     'Cơ sở dữ liệu và SQL'
 );
 
-INSERT IGNORE INTO lessons (chapter_id, title, order_index, total_length)
-SELECT ch.id, 'Tổng quan môn học', 0, 480
+INSERT IGNORE INTO lessons (chapter_id, title, content_type, order_index)
+SELECT ch.id, 'Tổng quan môn học', 'TEXT', 0
 FROM chapters ch
 JOIN courses c ON c.id = ch.course_id
 WHERE ch.title = 'Khởi động'
@@ -110,8 +111,8 @@ WHERE ch.title = 'Khởi động'
       'Cơ sở dữ liệu và SQL'
   );
 
-INSERT IGNORE INTO lessons (chapter_id, title, order_index, total_length)
-SELECT ch.id, 'Kiến thức nền tảng', 1, 600
+INSERT IGNORE INTO lessons (chapter_id, title, content_type, order_index)
+SELECT ch.id, 'Kiến thức nền tảng', 'TEXT', 1
 FROM chapters ch
 JOIN courses c ON c.id = ch.course_id
 WHERE ch.title = 'Khởi động'
@@ -122,8 +123,8 @@ WHERE ch.title = 'Khởi động'
       'Cơ sở dữ liệu và SQL'
   );
 
-INSERT IGNORE INTO lessons (chapter_id, title, order_index, total_length)
-SELECT ch.id, 'Bài tập ứng dụng', 0, NULL
+INSERT IGNORE INTO lessons (chapter_id, title, content_type, order_index)
+SELECT ch.id, 'Bài tập ứng dụng', 'TEXT', 0
 FROM chapters ch
 JOIN courses c ON c.id = ch.course_id
 WHERE ch.title = 'Thực hành'
@@ -151,8 +152,8 @@ AND NOT EXISTS (
     WHERE m.lesson_id = l.id AND m.title = CONCAT('Tài liệu: ', l.title)
 );
 
-INSERT INTO assessments (course_id, title, status, duration_minutes, max_attempts, shuffle_questions)
-SELECT c.id, 'Kiểm tra kiến thức nền tảng', 'PUBLISHED', 20, 2, TRUE
+INSERT INTO assessments (course_id, title, status, duration_minutes, max_attempts)
+SELECT c.id, 'Kiểm tra kiến thức nền tảng', 'PUBLISHED', 20, 2
 FROM courses c
 WHERE c.title IN (
     'Lập trình Web với Spring Boot và React',
@@ -274,14 +275,14 @@ WHERE c.title IN (
     'Công nghệ phần mềm và Kiểm thử'
 );
 
-INSERT IGNORE INTO lessons (chapter_id, title, order_index, total_length)
-SELECT ch.id, seed.title, seed.order_index, seed.total_length
+INSERT IGNORE INTO lessons (chapter_id, title, content_type, order_index)
+SELECT ch.id, seed.title, 'TEXT', seed.order_index
 FROM chapters ch
 JOIN courses c ON c.id = ch.course_id
 CROSS JOIN (
-    SELECT 'Bài học 1: Khái niệm cốt lõi' AS title, 0 AS order_index, 480 AS total_length
-    UNION ALL SELECT 'Bài học 2: Ví dụ minh họa', 1, 600
-    UNION ALL SELECT 'Bài học 3: Bài tập tự luyện', 2, 720
+    SELECT 'Bài học 1: Khái niệm cốt lõi' AS title, 0 AS order_index
+    UNION ALL SELECT 'Bài học 2: Ví dụ minh họa', 1
+    UNION ALL SELECT 'Bài học 3: Bài tập tự luyện', 2
 ) AS seed
 WHERE ch.title IN ('Khởi động', 'Thực hành', 'Ôn tập và dự án')
   AND c.title IN (
@@ -317,8 +318,8 @@ AND NOT EXISTS (
     WHERE m.lesson_id = l.id AND m.title = CONCAT('Tài liệu: ', l.title)
 );
 
-INSERT INTO assessments (course_id, title, status, duration_minutes, max_attempts, shuffle_questions)
-SELECT c.id, 'Kiểm tra kiến thức nền tảng', 'PUBLISHED', 20, 2, TRUE
+INSERT INTO assessments (course_id, title, status, duration_minutes, max_attempts)
+SELECT c.id, 'Kiểm tra kiến thức nền tảng', 'PUBLISHED', 20, 2
 FROM courses c
 WHERE c.title IN (
     'Trí tuệ nhân tạo và Máy học thực hành',
