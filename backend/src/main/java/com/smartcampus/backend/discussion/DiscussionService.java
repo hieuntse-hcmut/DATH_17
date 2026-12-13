@@ -11,15 +11,20 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import com.smartcampus.backend.notification.entity.NotificationType;
+import com.smartcampus.backend.notification.service.NotificationService;
 
 @Service
 public class DiscussionService {
     private final JdbcTemplate jdbc;
     private final CourseAccess access;
+    private final NotificationService notificationService;
 
-    public DiscussionService(JdbcTemplate jdbc, CourseAccess access) {
+    public DiscussionService(JdbcTemplate jdbc, CourseAccess access,
+                             NotificationService notificationService) {
         this.jdbc = jdbc;
         this.access = access;
+        this.notificationService = notificationService;
     }
 
     public List<CommentView> list(Long courseId) {
@@ -39,6 +44,7 @@ public class DiscussionService {
     @Transactional
     public CommentView create(Long courseId, CommentInput input) {
         access.requireParticipant(courseId);
+        Long parentAuthorId = null;
         if (input.parentId() != null) {
             Integer count = jdbc.queryForObject("""
                     SELECT COUNT(*) FROM course_discussions
@@ -46,6 +52,7 @@ public class DiscussionService {
                     """, Integer.class, input.parentId(), courseId);
             if (count == null || count == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND,
                     "Parent comment not found in course");
+            parentAuthorId = requireAuthor(courseId, input.parentId());
         }
         GeneratedKeyHolder holder = new GeneratedKeyHolder();
         jdbc.update(connection -> {
@@ -59,7 +66,14 @@ public class DiscussionService {
             statement.setString(4, input.content().trim());
             return statement;
         }, holder);
-        return find(courseId, holder.getKey().longValue());
+        CommentView created = find(courseId, holder.getKey().longValue());
+        if (parentAuthorId != null && !parentAuthorId.equals(access.userId())) {
+            notificationService.notify(parentAuthorId, NotificationType.FORUM_REPLY,
+                    "New reply in discussion",
+                    created.authorName() + " replied to your discussion.",
+                    "/courses/" + courseId + "/lessons");
+        }
+        return created;
     }
 
     /** Only the author edits a comment; moderators (lecturer/admin) can delete it but not rewrite it. */

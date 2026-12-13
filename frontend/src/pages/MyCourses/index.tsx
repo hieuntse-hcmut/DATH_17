@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from "react-router";
 import { useMe } from "~/services/me.query";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getApi, putApi } from "~/config/axiosClient";
+import { getApi, postApi, putApi } from "~/config/axiosClient";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -61,6 +61,18 @@ export default function MyCoursesPage() {
             reviewNote: null,
         }),
         onSuccess: () => queryClient.invalidateQueries({ queryKey: ["lecturer-courses"] }),
+    });
+    const withdraw = useMutation({
+        mutationFn: (courseId: number) => postApi(`/courses/${courseId}/withdraw`, {}),
+        onSuccess: (_result, courseId) => {
+            // Update the active list immediately; the query key is kept as-is
+            // for compatibility with the existing My Courses hook.
+            queryClient.setQueryData<ICourse[]>(["progess-list"], (courses) =>
+                courses?.filter((course) => course.id !== courseId),
+            );
+            queryClient.invalidateQueries({ queryKey: ["progess-list"] });
+            queryClient.invalidateQueries({ queryKey: ["course-catalog"] });
+        },
     });
     const managed = useQuery({
         queryKey: ["managedAnalyticsCourses", me?.role],
@@ -228,6 +240,12 @@ export default function MyCoursesPage() {
                             course={course}
                             layout={view}
                             showAnalytics={staff}
+                            onWithdraw={me?.role === "STUDENT" ? (course) => {
+                                if (window.confirm(`Rời khóa học "${course.title}"? Bạn có thể đăng ký lại nếu khóa còn mở.`)) {
+                                    withdraw.mutate(course.id);
+                                }
+                            } : undefined}
+                            isWithdrawing={withdraw.isPending && withdraw.variables === course.id}
                         />
                     ))}
                 </div>

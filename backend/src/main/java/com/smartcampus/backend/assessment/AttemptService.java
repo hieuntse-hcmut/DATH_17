@@ -26,6 +26,8 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import com.smartcampus.backend.notification.entity.NotificationType;
+import com.smartcampus.backend.notification.service.NotificationService;
 
 @Service
 public class AttemptService {
@@ -41,12 +43,15 @@ public class AttemptService {
     private final JdbcTemplate jdbc;
     private final CourseAccess access;
     private final AssessmentService assessments;
+    private final NotificationService notificationService;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
-    public AttemptService(JdbcTemplate jdbc, CourseAccess access, AssessmentService assessments) {
+    public AttemptService(JdbcTemplate jdbc, CourseAccess access, AssessmentService assessments,
+                          NotificationService notificationService) {
         this.jdbc = jdbc;
         this.access = access;
         this.assessments = assessments;
+        this.notificationService = notificationService;
     }
 
     // ---------------------------------------------------------------- bắt đầu / tiếp tục
@@ -216,6 +221,21 @@ public class AttemptService {
         }
         jdbc.update("UPDATE assessment_attempts SET submit_time = ?, score = ?, status = 'GRADED' WHERE id = ?",
                 LocalDateTime.now(), earned, attemptId);
+        notifyStudentOfGrade(attemptId, quizId, earned);
+    }
+
+    private void notifyStudentOfGrade(Long attemptId, Long quizId, BigDecimal earned) {
+        Object[] notificationData = jdbc.queryForObject("""
+                SELECT a.student_id, s.course_id, s.title
+                FROM assessment_attempts a JOIN assessments s ON s.id = a.assessment_id
+                WHERE a.id = ? AND s.id = ?
+                """, (rs, rowNum) -> new Object[]{rs.getLong(1), rs.getLong(2), rs.getString(3)},
+                attemptId, quizId);
+        if (notificationData != null) {
+            notificationService.notify((Long) notificationData[0], NotificationType.GRADED,
+                    "Quiz graded", "Your score for \"" + notificationData[2] + "\" is " + earned + ".",
+                    "/courses/" + notificationData[1] + "/quizzes");
+        }
     }
 
     // ---------------------------------------------------------------- đáp án nháp

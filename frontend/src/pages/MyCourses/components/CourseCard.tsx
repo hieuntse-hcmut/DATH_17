@@ -25,6 +25,8 @@ export default function CourseCard({
     course,
     layout,
     showAnalytics = false,
+    onWithdraw,
+    isWithdrawing = false,
 }: Readonly<CourseCardProps>) {
     const { t } = useTranslation("myCourses");
     const navigate = useNavigate();
@@ -236,6 +238,16 @@ export default function CourseCard({
                             <FontAwesomeIcon icon={faChartLine} aria-hidden />
                             {t("card.analytics")}
                         </Link>
+                    )}
+                    {onWithdraw && !showAnalytics && (
+                        <button
+                            type="button"
+                            disabled={isWithdrawing}
+                            onClick={() => onWithdraw(course)}
+                            className="w-full rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/30"
+                        >
+                            {isWithdrawing ? "Đang rời khóa học..." : "Rời khóa học"}
+                        </button>
                     )}
                 </div>
             </div>

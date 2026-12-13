@@ -329,7 +329,7 @@ cd backend
 ./mvnw test             # macOS / Linux
 ```
 
-On Windows, run `mvnw.cmd test` instead. A successful run ends with `BUILD SUCCESS` and `Tests run: 40, Failures: 0, Errors: 0` (the count may grow as tests are added).
+On Windows, run `mvnw.cmd test` instead. A successful run ends with `BUILD SUCCESS` and `Tests run: 170, Failures: 0, Errors: 0` (the count may grow as tests are added).
 
 #### How the test environment is configured
 

@@ -113,7 +113,9 @@
     "email": "Contact Email",
     "createdAt": "Registration Date",
     "close": "Close",
-    "changeRole": "Change Role"
+    "changeRole": "Change Role",
+    "enable": "Enable account",
+    "disable": "Disable account"
   },
   "unauthorized": {
     "title": "Access Denied",
@@ -123,6 +125,9 @@
   "messages": {
     "updateSuccess": "Successfully changed role for \"{{name}}\"!",
     "updateError": "Could not update user role. Please try again.",
+    "enableSuccess": "Enabled account for \"{{name}}\".",
+    "disableSuccess": "Disabled account for \"{{name}}\".",
+    "statusUpdateError": "Could not update account status. Please try again.",
     "fetchError": "An error occurred while loading users.",
     "retry": "Retry"
   }

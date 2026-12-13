@@ -6,6 +6,8 @@ import com.smartcampus.backend.auth.dto.RegisterRequest;
 import org.springframework.http.HttpStatus;
 import com.smartcampus.backend.auth.service.AuthService;
 import com.smartcampus.backend.auth.dto.CurrentUserResponse;
+import com.smartcampus.backend.auth.dto.UpdateProfileRequest;
+import com.smartcampus.backend.auth.dto.ChangePasswordRequest;
 import com.smartcampus.backend.auth.security.CustomUserDetails;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import jakarta.validation.Valid;
@@ -40,5 +42,22 @@ public class AuthController {
         return ResponseEntity.ok(
                 authService.getCurrentUser(currentUser)
         );
+    }
+
+    @PatchMapping("/me")
+    public ResponseEntity<CurrentUserResponse> updateProfile(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @Valid @RequestBody UpdateProfileRequest request
+    ) {
+        return ResponseEntity.ok(authService.updateProfile(currentUser, request));
+    }
+
+    @PatchMapping("/me/password")
+    public ResponseEntity<Void> changePassword(
+            @AuthenticationPrincipal CustomUserDetails currentUser,
+            @Valid @RequestBody ChangePasswordRequest request
+    ) {
+        authService.changePassword(currentUser, request);
+        return ResponseEntity.noContent().build();
     }
 }

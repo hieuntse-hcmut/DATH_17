@@ -199,15 +199,14 @@ class AuthorizationHolesTest {
 
     // ================================================================= auth
 
-    /** Tài khoản INACTIVE + sai mật khẩu phải trả về giống hệt tài khoản ACTIVE + sai mật khẩu. */
+    /** A disabled account must return an actionable login response. */
     @Test
-    void login_inactiveAccount_isIndistinguishableFromWrongPassword() throws Exception {
-        MvcResult active = login("student_a", "wrong-password");
-        MvcResult inactive = login("student_b", "wrong-password");
+    void login_inactiveAccount_returnsUnavailableMessage() throws Exception {
+        MvcResult inactive = login("student_b", "123456");
 
-        assertEquals(401, active.getResponse().getStatus());
-        assertEquals(active.getResponse().getStatus(), inactive.getResponse().getStatus());
-        assertEquals(active.getResponse().getContentAsString(), inactive.getResponse().getContentAsString());
+        assertEquals(401, inactive.getResponse().getStatus());
+        assertEquals("Tài khoản không khả dụng. Vui lòng liên hệ quản trị viên.",
+                JsonPath.read(inactive.getResponse().getContentAsString(), "$.message"));
     }
 
     // ============================================================== helpers

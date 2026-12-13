@@ -11,6 +11,8 @@ import {
   faCircleCheck,
   faCircleXmark,
   faPenToSquare,
+  faLock,
+  faLockOpen,
 } from "@fortawesome/free-solid-svg-icons";
 import type { IUser } from "../services/userList.type";
 
@@ -19,7 +21,10 @@ interface UserDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenChangeRole: (user: IUser) => void;
+  onChangeStatus: (user: IUser) => void;
   canChangeRole: boolean;
+  canChangeStatus: boolean;
+  isUpdatingStatus: boolean;
 }
 
 const formatDate = (dateStr?: string) => {
@@ -40,7 +45,10 @@ export const UserDetailModal: React.FC<UserDetailModalProps> = ({
   isOpen,
   onClose,
   onOpenChangeRole,
+  onChangeStatus,
   canChangeRole,
+  canChangeStatus,
+  isUpdatingStatus,
 }) => {
   const { t } = useTranslation("userList");
 
@@ -184,6 +192,21 @@ export const UserDetailModal: React.FC<UserDetailModalProps> = ({
             >
               <FontAwesomeIcon icon={faPenToSquare} className="h-3.5 w-3.5" />
               <span>{t("detailModal.changeRole")}</span>
+            </button>
+          )}
+          {canChangeStatus && (
+            <button
+              type="button"
+              disabled={isUpdatingStatus}
+              onClick={() => onChangeStatus(user)}
+              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors shadow-xs disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer ${
+                isActive
+                  ? "bg-red-600 text-white hover:bg-red-700"
+                  : "bg-emerald-600 text-white hover:bg-emerald-700"
+              }`}
+            >
+              <FontAwesomeIcon icon={isActive ? faLock : faLockOpen} className="h-3.5 w-3.5" />
+              <span>{isActive ? t("detailModal.disable") : t("detailModal.enable")}</span>
             </button>
           )}
         </div>

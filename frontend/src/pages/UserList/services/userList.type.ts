@@ -41,3 +41,8 @@ export interface UpdateRolePayload {
   userId: number;
   role: UserRole;
 }
+
+export interface UpdateUserStatusPayload {
+  userId: number;
+  status: UserStatus;
+}

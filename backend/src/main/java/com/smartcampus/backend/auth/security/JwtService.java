@@ -35,6 +35,7 @@ public class JwtService {
 
         return Jwts.builder()
                 .subject(userDetails.getUsername())
+                .claim("tokenVersion", userDetails.getTokenVersion())
                 .issuedAt(now)
                 .expiration(expiration)
                 .signWith(signingKey, Jwts.SIG.HS256)
@@ -52,7 +53,9 @@ public class JwtService {
         try {
             Claims claims = extractClaims(token);
 
+            Integer tokenVersion = claims.get("tokenVersion", Integer.class);
             return claims.getSubject().equals(userDetails.getUsername())
+                    && tokenVersion != null && tokenVersion == userDetails.getTokenVersion()
                     && claims.getExpiration().after(new Date())
                     && userDetails.isEnabled();
 

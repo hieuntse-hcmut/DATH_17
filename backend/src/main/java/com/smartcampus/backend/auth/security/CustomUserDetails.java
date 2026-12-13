@@ -46,4 +46,6 @@ public class CustomUserDetails implements UserDetails {
     public UserRole getRole() {
         return user.getRole();
     }
+
+    public int getTokenVersion() { return user.getTokenVersion(); }
 }

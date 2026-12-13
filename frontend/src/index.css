@@ -85,4 +85,17 @@
   body {
     @apply bg-page font-sans text-fg antialiased;
   }
+
+  /* Make every interactive control visibly clickable, including buttons that
+     don't explicitly carry a Tailwind cursor utility. */
+  button:not(:disabled),
+  a[href],
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
 }

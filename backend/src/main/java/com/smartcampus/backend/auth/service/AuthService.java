@@ -4,6 +4,8 @@ import com.smartcampus.backend.auth.dto.AuthResponse;
 import com.smartcampus.backend.auth.dto.CurrentUserResponse;
 import com.smartcampus.backend.auth.dto.LoginRequest;
 import com.smartcampus.backend.auth.dto.RegisterRequest;
+import com.smartcampus.backend.auth.dto.UpdateProfileRequest;
+import com.smartcampus.backend.auth.dto.ChangePasswordRequest;
 import com.smartcampus.backend.user.entity.User;
 import com.smartcampus.backend.user.entity.UserRole;
 import com.smartcampus.backend.user.entity.UserStatus;
@@ -104,6 +106,45 @@ public class AuthService {
                         new UsernameNotFoundException("User not found"));
 
         return CurrentUserResponse.from(user);
+    }
+
+    @Transactional
+    public CurrentUserResponse updateProfile(
+            CustomUserDetails currentUser,
+            UpdateProfileRequest request) {
+        User user = userRepository.findById(currentUser.getId())
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+        String email = request.email().trim().toLowerCase(java.util.Locale.ROOT);
+
+        userRepository.findByEmail(email)
+                .filter(existing -> !existing.getId().equals(user.getId()))
+                .ifPresent(existing -> {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Email đã tồn tại");
+                });
+
+        user.setFullName(request.fullName().trim());
+        user.setEmail(email);
+        return CurrentUserResponse.from(user);
+    }
+
+    @Transactional
+    public void changePassword(CustomUserDetails currentUser, ChangePasswordRequest request) {
+        if (!request.newPassword().equals(request.confirmPassword())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "New passwords do not match");
+        }
+        requireBcryptLength(request.newPassword());
+        User user = userRepository.findById(currentUser.getId())
+                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
+        }
+        if (passwordEncoder.matches(request.newPassword(), user.getPasswordHash())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "New password must be different from the current password");
+        }
+        user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        // Any token issued before this password change is no longer valid.
+        user.incrementTokenVersion();
     }
 
 
