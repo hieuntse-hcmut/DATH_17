@@ -3,6 +3,7 @@ package com.smartcampus.backend.auth.controller;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -16,11 +17,14 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    /**
-     * Mọi lỗi đăng nhập (sai mật khẩu, tài khoản INACTIVE/DisabledException, bị khoá...)
-     * trả về cùng một response, để không lộ tài khoản nào tồn tại hay bị vô hiệu hoá
-     * (FR-ACCESS-002 E2, BR-ACCESS-004).
-     */
+    /** A disabled account receives an actionable message in the login UI. */
+    @ExceptionHandler(DisabledException.class)
+    public ResponseEntity<Map<String, String>> accountDisabled(DisabledException ex) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(Map.of("message", "Tài khoản không khả dụng. Vui lòng liên hệ quản trị viên."));
+    }
+
+    /** Wrong credentials still use a generic response. */
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<Map<String, String>> authenticationFailed(AuthenticationException ex) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)

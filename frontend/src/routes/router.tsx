@@ -27,6 +27,7 @@ const SchedulePage = lazy(() => import("~/pages/AcademicRecords").then((module) 
 const CourseCatalog = lazy(() => import("~/pages/CourseCatalog"));
 const CourseRoster = lazy(() => import("~/pages/CourseRoster"));
 const CourseCreate = lazy(() => import("~/pages/CourseCreate"));
+const AuditLogs = lazy(() => import("~/pages/AuditLogs"));
 
 export const router = createBrowserRouter([
     {
@@ -38,7 +39,6 @@ export const router = createBrowserRouter([
                 element: <RequireRole roles={["STUDENT", "LECTURER"]} />,
                 children: [
                     { path: "dashboard", element: <Home /> },
-                    { path: "profile", element: <Profile /> },
                     { path: "my-courses", element: <MyCourses /> },
                     { path: "quizzes", element: <QuizCourses /> },
                     { path: "courses/:courseId/quizzes", element: <QuizList /> },
@@ -49,6 +49,9 @@ export const router = createBrowserRouter([
                     { path: "courses/:courseId", element: <CourseLegacyRedirect /> },
                 ],
             },
+            { element: <RequireRole roles={["STUDENT", "LECTURER", "ADMIN"]} />, children: [
+                { path: "profile", element: <Profile /> },
+            ] },
             { element: <RequireRole roles={["STUDENT"]} />, children: [
                 { path: "courses", element: <CourseCatalog /> },
                 { path: "grades", element: <GradesPage /> },
@@ -68,6 +71,7 @@ export const router = createBrowserRouter([
             { index: true, element: <AdminDashboard /> },
             { path: "users", element: <UserList /> },
             { path: "courses", element: <AdminCourseList /> },
+            { path: "audit-logs", element: <AuditLogs /> },
         ] }],
     },
     {

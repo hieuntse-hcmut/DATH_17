@@ -55,7 +55,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 UserDetails userDetails =
                         userDetailsService.loadUserByUsername(username);
 
+                // Reloading the user on every request also lets a disable action take
+                // effect immediately: an already-issued JWT must not keep working.
                 if (userDetails instanceof CustomUserDetails customUserDetails
+                        && customUserDetails.isEnabled()
                         && jwtService.isTokenValid(jwt, customUserDetails)) {
 
                     UsernamePasswordAuthenticationToken authentication =

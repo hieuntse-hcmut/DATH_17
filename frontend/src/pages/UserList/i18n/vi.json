@@ -113,7 +113,9 @@
     "email": "Email liên hệ",
     "createdAt": "Ngày tạo",
     "close": "Đóng",
-    "changeRole": "Đổi vai trò"
+    "changeRole": "Đổi vai trò",
+    "enable": "Mở khóa tài khoản",
+    "disable": "Khóa tài khoản"
   },
   "unauthorized": {
     "title": "Truy cập bị từ chối",
@@ -123,6 +125,9 @@
   "messages": {
     "updateSuccess": "Đã đổi vai trò người dùng \"{{name}}\" thành công!",
     "updateError": "Không thể cập nhật vai trò người dùng. Vui lòng thử lại.",
+    "enableSuccess": "Đã mở khóa tài khoản \"{{name}}\".",
+    "disableSuccess": "Đã khóa tài khoản \"{{name}}\".",
+    "statusUpdateError": "Không thể cập nhật trạng thái tài khoản. Vui lòng thử lại.",
     "fetchError": "Đã xảy ra lỗi khi tải danh sách người dùng.",
     "retry": "Thử lại"
   }

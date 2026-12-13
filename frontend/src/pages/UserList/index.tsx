@@ -13,7 +13,7 @@ import { useMe } from "~/services/me.query";
 import { useToast } from "~/components/Toast";
 import { getErrorMessage } from "~/utils/getErrorMessage";
 
-import { useGetUsers, useUpdateUserRole } from "./services/userList.query";
+import { useGetUsers, useUpdateUserRole, useUpdateUserStatus } from "./services/userList.query";
 import type { IUser, UserRole, UserStatus } from "./services/userList.type";
 import { UserFilterToolbar } from "./components/UserFilterToolbar";
 import { UserTable } from "./components/UserTable";
@@ -63,6 +63,7 @@ export default function UserList() {
   });
 
   const updateRoleMutation = useUpdateUserRole();
+  const updateStatusMutation = useUpdateUserStatus();
 
   // Extract raw users
   const rawUsers: IUser[] = useMemo(() => {
@@ -161,6 +162,20 @@ export default function UserList() {
         getErrorMessage(err, t("messages.updateError")),
         "error",
       );
+    }
+  };
+
+  const handleChangeStatus = async (user: IUser) => {
+    const nextStatus: UserStatus = user.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+    try {
+      await updateStatusMutation.mutateAsync({ userId: user.id, status: nextStatus });
+      toast.show(
+        t(nextStatus === "ACTIVE" ? "messages.enableSuccess" : "messages.disableSuccess", { name: user.fullName }),
+        "success",
+      );
+      handleCloseDetail();
+    } catch (err) {
+      toast.show(getErrorMessage(err, t("messages.statusUpdateError")), "error");
     }
   };
 
@@ -285,6 +300,7 @@ export default function UserList() {
         isOpen={isDetailOpen}
         onClose={handleCloseDetail}
         onOpenChangeRole={handleOpenChangeRole}
+        onChangeStatus={handleChangeStatus}
         canChangeRole={
           Boolean(
             selectedUserForDetail &&
@@ -293,6 +309,13 @@ export default function UserList() {
               selectedUserForDetail.role !== "ADMIN",
           )
         }
+        canChangeStatus={Boolean(
+          selectedUserForDetail &&
+            me &&
+            selectedUserForDetail.id !== me.id &&
+            selectedUserForDetail.role !== "ADMIN",
+        )}
+        isUpdatingStatus={updateStatusMutation.isPending}
       />
     </div>
   );

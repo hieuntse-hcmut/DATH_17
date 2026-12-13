@@ -128,6 +128,7 @@ export const UserTable: React.FC<UserTableProps> = ({
               <th className="py-3 px-4">{t("table.columns.userId")}</th>
               <th className="py-3 px-4 hidden md:table-cell">{t("table.columns.email")}</th>
               <th className="py-3 px-4">{t("table.columns.role")}</th>
+              <th className="py-3 px-4">{t("table.columns.status")}</th>
               <th className="py-3 px-4 hidden lg:table-cell">{t("table.columns.createdAt")}</th>
               <th className="py-3 px-4 text-right">{t("table.columns.actions")}</th>
             </tr>
@@ -196,6 +197,20 @@ export const UserTable: React.FC<UserTableProps> = ({
                     >
                       <FontAwesomeIcon icon={roleConfig.icon} className="h-3 w-3" />
                       <span>{roleConfig.label}</span>
+                    </span>
+                  </td>
+
+                  {/* Account status */}
+                  <td className="py-3 px-4">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                        user.status === "ACTIVE"
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+                          : "border-slate-200 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                      }`}
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${user.status === "ACTIVE" ? "bg-emerald-500" : "bg-slate-400"}`} />
+                      {user.status === "ACTIVE" ? t("table.active") : t("table.inactive")}
                     </span>
                   </td>
 

@@ -15,6 +15,8 @@ export interface CourseCardProps {
     course: ICourse;
     layout: CourseView;
     showAnalytics?: boolean;
+    onWithdraw?: (course: ICourse) => void;
+    isWithdrawing?: boolean;
 }
 
 export interface CourseToolbarProps {

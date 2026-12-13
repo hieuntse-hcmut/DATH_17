@@ -13,6 +13,7 @@ import {
   faCalendarDays,
   faUsers,
   faBookOpen,
+  faClockRotateLeft,
 } from "@fortawesome/free-solid-svg-icons"
 
 interface SidebarProps {
@@ -20,7 +21,7 @@ interface SidebarProps {
   onCloseNotification?: () => void
 }
 
-type ActiveItem = "trang-chu" | "khoa-hoc" | "bai-kiem-tra" | "thong-bao" | "thao-luan" | "quan-tri" | "nguoi-dung" | "quan-ly-khoa-hoc"
+type ActiveItem = "trang-chu" | "khoa-hoc" | "bai-kiem-tra" | "thong-bao" | "thao-luan" | "quan-tri" | "nguoi-dung" | "quan-ly-khoa-hoc" | "nhat-ky"
 
 const LABEL_CLASS =
   "hidden lg:inline font-['Be_Vietnam_Pro'] font-normal text-[14px] leading-[22px]"
@@ -41,6 +42,7 @@ function getActiveFromPath(pathname: string): ActiveItem {
   if (pathname === "/admin" || pathname === "/admin/") return "quan-tri"
   if (pathname.startsWith("/admin/users")) return "nguoi-dung"
   if (pathname.startsWith("/admin/courses")) return "quan-ly-khoa-hoc"
+  if (pathname.startsWith("/admin/audit-logs")) return "nhat-ky"
   if (pathname.startsWith("/quizzes") || /\/courses\/[^/]+\/quizzes(?:\/|$)/.test(pathname)) return "bai-kiem-tra"
   if (pathname.startsWith("/discuss")) return "thao-luan"
   if (pathname.startsWith("/my-courses")) return "khoa-hoc"
@@ -87,6 +89,10 @@ export default function Sidebar({ onOpenNotification, onCloseNotification }: Sid
             <Link to="/admin/courses" onClick={handleNavigate} className={getItemClass(activeItem === "quan-ly-khoa-hoc")}>
               <div className={getIconWrapperClass(activeItem === "quan-ly-khoa-hoc")}><FontAwesomeIcon icon={faBookOpen} className="w-4 h-4" /></div>
               <span className={LABEL_CLASS}>Khóa học</span>
+            </Link>
+            <Link to="/admin/audit-logs" onClick={handleNavigate} className={getItemClass(activeItem === "nhat-ky")}>
+              <div className={getIconWrapperClass(activeItem === "nhat-ky")}><FontAwesomeIcon icon={faClockRotateLeft} className="w-4 h-4" /></div>
+              <span className={LABEL_CLASS}>Nhật ký</span>
             </Link>
             <button type="button" onClick={() => { selectItem("thong-bao"); onOpenNotification?.() }} className={getItemClass(activeItem === "thong-bao")}>
               <div className={`${getIconWrapperClass(activeItem === "thong-bao")} relative`}>
