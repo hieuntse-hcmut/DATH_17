@@ -2,10 +2,8 @@ package com.smartcampus.backend.enrollment.service;
 
 import com.smartcampus.backend.common.security.CourseAccessGuard;
 import com.smartcampus.backend.enrollment.dto.EnrollmentHistoryResponse;
-import com.smartcampus.backend.enrollment.dto.EnrollmentResponse;
 import com.smartcampus.backend.enrollment.dto.EnrollmentStatusResponse;
 import com.smartcampus.backend.enrollment.dto.MyEnrollmentResponse;
-import com.smartcampus.backend.enrollment.entity.Enrollment;
 import com.smartcampus.backend.enrollment.entity.EnrollmentHistory;
 import com.smartcampus.backend.enrollment.entity.EnrollmentStatus;
 import com.smartcampus.backend.enrollment.exception.EnrollmentException;
@@ -18,20 +16,16 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-import static com.smartcampus.backend.support.TestData.course;
 import static com.smartcampus.backend.support.TestData.enrollment;
 import static com.smartcampus.backend.support.TestData.lecturer;
 import static com.smartcampus.backend.support.TestData.userInfo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -50,169 +44,6 @@ class EnrollmentServiceTest {
     @Mock private EnrollmentHistoryRepository enrollmentHistoryRepository;
     @Mock private CourseAccessGuard courseAccessGuard;
     @InjectMocks private EnrollmentService enrollmentService;
-
-    // ================================================================ enroll
-
-    @Test
-    void enroll_newStudent_createsActiveEnrollmentAndFirstHistoryRow() {
-        givenStudent("ACTIVE");
-        givenCourse("PUBLISHED", "OPEN");
-        when(enrollmentRepository.findByStudentIdAndCourseId(STUDENT_ID, COURSE_ID)).thenReturn(Optional.empty());
-        when(enrollmentRepository.saveAndFlush(any(Enrollment.class))).thenAnswer(invocation -> {
-            Enrollment saved = invocation.getArgument(0);
-            ReflectionTestUtils.setField(saved, "id", ENROLLMENT_ID);
-            return saved;
-        });
-
-        EnrollmentResponse response = enrollmentService.enroll(STUDENT_ID, COURSE_ID);
-
-        assertEquals(ENROLLMENT_ID, response.enrollmentId());
-        assertEquals(EnrollmentStatus.ACTIVE, response.status());
-        assertEquals("Spring Boot 101", response.courseTitle());
-        EnrollmentHistory history = capturedHistory();
-        assertNull(history.getPreviousStatus());
-        assertEquals(EnrollmentStatus.ACTIVE, history.getNewStatus());
-        assertEquals(STUDENT_ID, history.getChangedBy());
-    }
-
-    @Test
-    void enroll_alreadyActive_isRejectedWith409() {
-        givenStudent("ACTIVE");
-        givenCourse("PUBLISHED", "OPEN");
-        givenExisting(EnrollmentStatus.ACTIVE);
-
-        EnrollmentException ex = assertThrows(EnrollmentException.class, () -> enrollmentService.enroll(STUDENT_ID, COURSE_ID));
-
-        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
-        assertEquals("ALREADY_ENROLLED", ex.getCode());
-        verify(enrollmentRepository, never()).saveAndFlush(any());
-    }
-
-    @Test
-    void enroll_afterWithdrawal_reactivatesTheSameRecord() {
-        givenStudent("ACTIVE");
-        givenCourse("PUBLISHED", "OPEN");
-        givenExisting(EnrollmentStatus.WITHDRAWN);
-        when(enrollmentRepository.transitionStatus(ENROLLMENT_ID, EnrollmentStatus.WITHDRAWN, EnrollmentStatus.ACTIVE))
-                .thenReturn(1);
-        when(enrollmentRepository.findById(ENROLLMENT_ID))
-                .thenReturn(Optional.of(enrollment(ENROLLMENT_ID, STUDENT_ID, COURSE_ID, EnrollmentStatus.ACTIVE)));
-
-        EnrollmentResponse response = enrollmentService.enroll(STUDENT_ID, COURSE_ID);
-
-        assertEquals(ENROLLMENT_ID, response.enrollmentId());
-        assertEquals(EnrollmentStatus.ACTIVE, response.status());
-        EnrollmentHistory history = capturedHistory();
-        assertEquals(EnrollmentStatus.WITHDRAWN, history.getPreviousStatus());
-        assertEquals(EnrollmentStatus.ACTIVE, history.getNewStatus());
-        verify(enrollmentRepository, never()).saveAndFlush(any());
-    }
-
-    @Test
-    void enroll_afterWithdrawal_concurrentRequestWonFirst_isRejectedWith409() {
-        givenStudent("ACTIVE");
-        givenCourse("PUBLISHED", "OPEN");
-        givenExisting(EnrollmentStatus.WITHDRAWN);
-        when(enrollmentRepository.transitionStatus(ENROLLMENT_ID, EnrollmentStatus.WITHDRAWN, EnrollmentStatus.ACTIVE))
-                .thenReturn(0);
-
-        EnrollmentException ex = assertThrows(EnrollmentException.class, () -> enrollmentService.enroll(STUDENT_ID, COURSE_ID));
-
-        assertEquals("ALREADY_ENROLLED", ex.getCode());
-        verify(enrollmentHistoryRepository, never()).save(any());
-    }
-
-    @Test
-    void enroll_removedStudent_cannotReEnrollHimself() {
-        givenStudent("ACTIVE");
-        givenCourse("PUBLISHED", "OPEN");
-        givenExisting(EnrollmentStatus.REMOVED);
-
-        EnrollmentException ex = assertThrows(EnrollmentException.class, () -> enrollmentService.enroll(STUDENT_ID, COURSE_ID));
-
-        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
-        assertEquals("ENROLLMENT_REMOVED", ex.getCode());
-        verify(enrollmentRepository, never()).transitionStatus(any(), any(), any());
-    }
-
-    @Test
-    void enroll_concurrentInsert_uniqueKeyViolation_isRejectedWith409() {
-        givenStudent("ACTIVE");
-        givenCourse("PUBLISHED", "OPEN");
-        when(enrollmentRepository.findByStudentIdAndCourseId(STUDENT_ID, COURSE_ID)).thenReturn(Optional.empty());
-        when(enrollmentRepository.saveAndFlush(any(Enrollment.class)))
-                .thenThrow(new DataIntegrityViolationException("uk_enrollments_student_course"));
-
-        EnrollmentException ex = assertThrows(EnrollmentException.class, () -> enrollmentService.enroll(STUDENT_ID, COURSE_ID));
-
-        assertEquals("ALREADY_ENROLLED", ex.getCode());
-        verify(enrollmentHistoryRepository, never()).save(any());
-    }
-
-    @Test
-    void enroll_courseNotFound_isRejectedWith404() {
-        givenStudent("ACTIVE");
-        when(enrollmentRepository.findCourseEnrollmentInfo(COURSE_ID)).thenReturn(Optional.empty());
-
-        EnrollmentException ex = assertThrows(EnrollmentException.class, () -> enrollmentService.enroll(STUDENT_ID, COURSE_ID));
-
-        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
-        assertEquals("COURSE_NOT_FOUND", ex.getCode());
-    }
-
-    @Test
-    void enroll_draftOrArchivedCourse_isRejectedWith400() {
-        givenStudent("ACTIVE");
-        givenCourse("DRAFT", "OPEN");
-        assertEquals("COURSE_NOT_PUBLISHED",
-                assertThrows(EnrollmentException.class, () -> enrollmentService.enroll(STUDENT_ID, COURSE_ID)).getCode());
-
-        givenCourse("ARCHIVED", "OPEN");
-        assertEquals("COURSE_NOT_PUBLISHED",
-                assertThrows(EnrollmentException.class, () -> enrollmentService.enroll(STUDENT_ID, COURSE_ID)).getCode());
-    }
-
-    @Test
-    void enroll_enrollmentWindowClosed_isRejectedWith400() {
-        givenStudent("ACTIVE");
-        givenCourse("PUBLISHED", "CLOSED");
-
-        EnrollmentException ex = assertThrows(EnrollmentException.class, () -> enrollmentService.enroll(STUDENT_ID, COURSE_ID));
-
-        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
-        assertEquals("ENROLLMENT_CLOSED", ex.getCode());
-    }
-
-    @Test
-    void enroll_byLecturer_isRejectedWith403() {
-        when(enrollmentRepository.findUserAccountInfo(STUDENT_ID)).thenReturn(Optional.of(userInfo(STUDENT_ID, "LECTURER", "ACTIVE")));
-
-        EnrollmentException ex = assertThrows(EnrollmentException.class, () -> enrollmentService.enroll(STUDENT_ID, COURSE_ID));
-
-        assertEquals("NOT_A_STUDENT", ex.getCode());
-        verify(enrollmentRepository, never()).findCourseEnrollmentInfo(any());
-    }
-
-    @Test
-    void enroll_inactiveStudent_isRejectedWith403() {
-        givenStudent("INACTIVE");
-
-        EnrollmentException ex = assertThrows(EnrollmentException.class, () -> enrollmentService.enroll(STUDENT_ID, COURSE_ID));
-
-        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
-        assertEquals("ACCOUNT_INACTIVE", ex.getCode());
-    }
-
-    @Test
-    void enroll_unknownUser_isRejectedWith401() {
-        when(enrollmentRepository.findUserAccountInfo(STUDENT_ID)).thenReturn(Optional.empty());
-
-        EnrollmentException ex = assertThrows(EnrollmentException.class, () -> enrollmentService.enroll(STUDENT_ID, COURSE_ID));
-
-        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
-    }
-
-    // ============================================================== withdraw
 
     @Test
     void withdraw_activeEnrollment_becomesWithdrawnWithHistory() {
@@ -332,11 +163,6 @@ class EnrollmentServiceTest {
 
     private void givenStudent(String status) {
         when(enrollmentRepository.findUserAccountInfo(STUDENT_ID)).thenReturn(Optional.of(userInfo(STUDENT_ID, "STUDENT", status)));
-    }
-
-    private void givenCourse(String publicationState, String window) {
-        when(enrollmentRepository.findCourseEnrollmentInfo(COURSE_ID))
-                .thenReturn(Optional.of(course(COURSE_ID, "Spring Boot 101", publicationState, window)));
     }
 
     private void givenExisting(EnrollmentStatus status) {

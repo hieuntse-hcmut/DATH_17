@@ -36,7 +36,7 @@ export default function FormModal({
         return () => window.removeEventListener("keydown", onKey);
     }, [onClose]);
 
-    const handleSubmit = (e: any) => {
+    const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         if (!pending && !submitDisabled) onSubmit();
     };

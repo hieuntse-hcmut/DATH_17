@@ -152,6 +152,7 @@ public class ChapterService {
             );
         }
 
+        courseAccessService.requireNoLearningHistory(chapterId, null);
         chapterRepository.delete(chapter);
     }
 

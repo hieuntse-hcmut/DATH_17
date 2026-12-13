@@ -44,7 +44,7 @@ export default function Auth({ isLogin } : { isLogin: boolean }) {
             </h1>
           </div>
 
-          <AuthForm isLogin={isLogin} />
+          <AuthForm key={String(isLogin)} isLogin={isLogin} />
         </div>
 
         <footer className="flex items-center justify-center flex-col text-center text-[11px] text-fg-subtle lg:text-left">

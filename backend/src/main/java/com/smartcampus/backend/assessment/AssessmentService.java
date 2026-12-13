@@ -1,5 +1,7 @@
 package com.smartcampus.backend.assessment;
 
+import static com.smartcampus.backend.common.security.PasswordLimits.exceedsBCryptLimit;
+
 import com.smartcampus.backend.assessment.AssessmentModels.*;
 import com.smartcampus.backend.common.security.CourseAccess;
 import java.sql.PreparedStatement;
@@ -176,7 +178,7 @@ public class AssessmentService {
 
     private void validateQuiz(Long courseId, QuizInput input) {
         if (input == null) badRequest("Quiz details are required");
-        if (input.password() != null && input.password().length() > 128) badRequest("Password too long");
+        if (exceedsBCryptLimit(input.password())) badRequest("Password exceeds 72 UTF-8 bytes");
         if (input.title() == null || input.title().isBlank()) badRequest("Quiz title is required");
         if (input.durationMinutes() != null && input.durationMinutes() <= 0) badRequest("Duration must be positive");
         if (input.maxAttempts() == null || input.maxAttempts() <= 0)
@@ -239,9 +241,8 @@ public class AssessmentService {
                 WHERE a.assessment_id = ? ORDER BY a.student_id, a.attempt_number
                 """, (rs, i) -> new StudentAttemptView(rs.getLong("id"), rs.getLong("student_id"),
                 rs.getString("username"), rs.getInt("attempt_number"), rs.getString("status"),
-                rs.getBigDecimal("score"), rs.getTimestamp("start_time").toLocalDateTime(),
-                rs.getTimestamp("submit_time") == null ? null
-                : rs.getTimestamp("submit_time").toLocalDateTime()), quizId);
+                rs.getBigDecimal("score"), rs.getObject("start_time", LocalDateTime.class),
+                rs.getObject("submit_time", LocalDateTime.class)), quizId);
         List<BigDecimal> scores = attempts.stream().map(StudentAttemptView::score)
                 .filter(java.util.Objects::nonNull).toList();
         BigDecimal average = scores.isEmpty() ? BigDecimal.ZERO : scores.stream()
@@ -259,6 +260,9 @@ public class AssessmentService {
         QuizSummary summary = summary(courseId, quizId);
         if (!"DRAFT".equals(summary.status())) throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Only draft quizzes can be published");
+        if (summary.endTime() != null && !summary.endTime().isAfter(QuizTime.now())) {
+            badRequest("Cannot publish a quiz that has already ended");
+        }
         Integer questionCount = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM assessment_questions WHERE assessment_id = ?
                 """, Integer.class, quizId);
@@ -267,6 +271,34 @@ public class AssessmentService {
         }
         jdbc.update("UPDATE assessments SET status = 'PUBLISHED' WHERE id = ?", quizId);
         return quiz(quizId, true);
+    }
+
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public void changePublication(Long courseId, Long quizId, String target) {
+        access.requireStaff(courseId);
+        List<String> states = jdbc.queryForList(
+                "SELECT status FROM assessments WHERE id = ? AND course_id = ? FOR UPDATE",
+                String.class, quizId, courseId);
+        if (states.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Quiz not found");
+        boolean delete = "DELETE".equals(target);
+        boolean closing = "CLOSED".equals(target);
+        if (!(delete ? "DRAFT" : "PUBLISHED").equals(states.getFirst())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Invalid quiz state");
+        }
+        Integer attempts = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM assessment_attempts WHERE assessment_id = ?
+                AND (? = FALSE OR status = 'IN_PROGRESS')
+                """, Integer.class, quizId, closing);
+        if (attempts != null && attempts > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, closing
+                    ? "Wait for all open attempts to finish" : "Cannot change a quiz with attempt history");
+        }
+        if (delete) {
+            jdbc.update("DELETE FROM assessment_questions WHERE assessment_id = ?", quizId);
+            jdbc.update("DELETE FROM assessments WHERE id = ?", quizId);
+        } else {
+            jdbc.update("UPDATE assessments SET status = ? WHERE id = ?", target, quizId);
+        }
     }
 
     public List<QuizSummary> quizzes(Long courseId) {
@@ -278,8 +310,8 @@ public class AssessmentService {
                 FROM assessments WHERE course_id = ? AND (? = FALSE OR status = 'PUBLISHED') ORDER BY id DESC
                 """, (rs, row) -> new QuizSummary(rs.getLong("id"), rs.getLong("course_id"),
                 rs.getString("title"), rs.getString("status"),
-                rs.getTimestamp("start_time") == null ? null : rs.getTimestamp("start_time").toLocalDateTime(),
-                rs.getTimestamp("end_time") == null ? null : rs.getTimestamp("end_time").toLocalDateTime(),
+                rs.getObject("start_time", LocalDateTime.class),
+                rs.getObject("end_time", LocalDateTime.class),
                 (Integer) rs.getObject("duration_minutes"), rs.getInt("max_attempts"),
                 rs.getBoolean("password_required"), rs.getBoolean("shuffle_questions")), courseId, student);
     }
@@ -320,7 +352,7 @@ public class AssessmentService {
     }
 
     private static void requireOpen(QuizSummary summary) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = QuizTime.now();
         if (summary.startTime() != null && now.isBefore(summary.startTime()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Quiz is not open yet");
         if (summary.endTime() != null && now.isAfter(summary.endTime()))
@@ -334,8 +366,8 @@ public class AssessmentService {
                 FROM assessments WHERE id = ?
                 """, (rs, row) -> new QuizSummary(rs.getLong("id"), rs.getLong("course_id"),
                 rs.getString("title"), rs.getString("status"),
-                rs.getTimestamp("start_time") == null ? null : rs.getTimestamp("start_time").toLocalDateTime(),
-                rs.getTimestamp("end_time") == null ? null : rs.getTimestamp("end_time").toLocalDateTime(),
+                rs.getObject("start_time", LocalDateTime.class),
+                rs.getObject("end_time", LocalDateTime.class),
                 (Integer) rs.getObject("duration_minutes"), rs.getInt("max_attempts"),
                 rs.getBoolean("password_required"), rs.getBoolean("shuffle_questions")), quizId);
         List<QuizQuestionView> items = jdbc.query("""

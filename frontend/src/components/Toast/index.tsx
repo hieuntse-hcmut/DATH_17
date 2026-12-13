@@ -1,7 +1,5 @@
 import {
-  createContext,
   useCallback,
-  useContext,
   useMemo,
   useRef,
   useState,
@@ -15,22 +13,13 @@ import {
   faXmark,
 } from '@fortawesome/free-solid-svg-icons'
 
-type ToastType = 'success' | 'error' | 'info'
+import { ToastContext, type ToastType, type ToastApi } from './context'
 
 interface ToastItem {
   id: number
   type: ToastType
   message: string
 }
-
-interface ToastApi {
-  show: (message: string, type?: ToastType, duration?: number) => void
-  success: (message: string, duration?: number) => void
-  error: (message: string, duration?: number) => void
-  info: (message: string, duration?: number) => void
-}
-
-const ToastContext = createContext<ToastApi | null>(null)
 
 const styles: Record<ToastType, { icon: typeof faCircleInfo; color: string }> = {
   success: { icon: faCircleCheck, color: 'text-emerald-500' },
@@ -93,10 +82,4 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       </div>
     </ToastContext.Provider>
   )
-}
-
-export function useToast() {
-  const ctx = useContext(ToastContext)
-  if (!ctx) throw new Error('useToast must be used inside <ToastProvider>')
-  return ctx
 }

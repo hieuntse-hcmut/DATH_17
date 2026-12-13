@@ -92,47 +92,32 @@ class EnrollmentSecurityIntegrationTest {
     void enroll_asInactiveStudent_returns403() throws Exception {
         mockMvc.perform(post(ENROLL_OPEN_COURSE))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error_code").value("ACCOUNT_INACTIVE"));
+                .andExpect(jsonPath("$.error_code").value("SELF_ENROLLMENT_DISABLED"));
     }
 
     @Test
     @WithMockUser(username = "student_a", roles = "STUDENT")
-    void enroll_asStudent_returns201_forTheLoggedInStudent() throws Exception {
-        mockMvc.perform(post(ENROLL_OPEN_COURSE))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.studentId").value(STUDENT_A_ID))
-                .andExpect(jsonPath("$.data.courseId").value(OPEN_COURSE_ID))
-                .andExpect(jsonPath("$.data.status").value("ACTIVE"));
+    void studentCannotUseStaffEndpoint() throws Exception {
+        mockMvc.perform(post("/api/courses/9101/enrollments").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"studentId\":9001}"))
+                .andExpect(status().isForbidden());
     }
 
-    @Test
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {9101, 9102, 9103, 9104, 9999})
     @WithMockUser(username = "student_a", roles = "STUDENT")
-    void enroll_cannotEnrollSomeoneElseBySpoofingTheOldHeader() throws Exception {
-        // Logged in as student_a but pretends to be student_b: the id must come from the login.
-        mockMvc.perform(post(ENROLL_OPEN_COURSE)
-                        .header("X-User-Id", String.valueOf(STUDENT_B_ID)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.studentId").value(STUDENT_A_ID));
-    }
-
-    @Test
-    @WithMockUser(username = "student_a", roles = "STUDENT")
-    void enroll_twice_returns409() throws Exception {
-        mockMvc.perform(post(ENROLL_OPEN_COURSE))
-                .andExpect(status().isCreated());
-
-        mockMvc.perform(post(ENROLL_OPEN_COURSE))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error_code").value("ALREADY_ENROLLED"));
+    void selfEnrollmentNeverChangesData(int course) throws Exception {
+        mockMvc.perform(post("/api/courses/" + course + "/enroll").header("X-User-Id", "9003"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error_code").value("SELF_ENROLLMENT_DISABLED"));
+        org.junit.jupiter.api.Assertions.assertEquals(0, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM enrollments WHERE student_id = 9001", Integer.class));
     }
 
     @Test
     @WithMockUser(username = "student_a", roles = "STUDENT")
     void enrolledCourse_appearsInMyEnrollments() throws Exception {
-        mockMvc.perform(post(ENROLL_OPEN_COURSE))
-                .andExpect(status().isCreated());
-
+        jdbcTemplate.update("INSERT INTO enrollments (student_id,course_id,status) VALUES (9001,9101,'ACTIVE')");
         mockMvc.perform(get(MY_ENROLLMENTS))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
@@ -154,7 +139,7 @@ class EnrollmentSecurityIntegrationTest {
     }
 
     @Test
-    void realJwt_loginThenEnrollThenListMyCourses() throws Exception {
+    void realJwt_deniesSelfEnrollmentAndKeepsEmptyList() throws Exception {
         String loginResponse = mockMvc.perform(post(LOGIN_PATH)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(LOGIN_BODY))
@@ -171,12 +156,10 @@ class EnrollmentSecurityIntegrationTest {
         String bearer = "Bearer " + tokens.getFirst();
 
         mockMvc.perform(post(ENROLL_OPEN_COURSE).header("Authorization", bearer))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.studentId").value(STUDENT_A_ID));
+                .andExpect(status().isForbidden());
 
         mockMvc.perform(get(MY_ENROLLMENTS).header("Authorization", bearer))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].courseId").value(OPEN_COURSE_ID));
+                .andExpect(jsonPath("$.data.length()").value(0));
     }
 }

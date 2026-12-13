@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { uploadMaterialFile } from "../services/courseDetail.api";
 import { useTranslation } from "react-i18next";
-import { useToast } from "~/components/Toast";
+import { useToast } from "~/components/Toast/context";
 import { getErrorMessage } from "~/utils/getErrorMessage";
 import {
     useAddMaterial,

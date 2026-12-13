@@ -2,7 +2,7 @@ import { faPen } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useToast } from "~/components/Toast";
+import { useToast } from "~/components/Toast/context";
 import { getErrorMessage } from "~/utils/getErrorMessage";
 import {
     useAddNewLesson,
@@ -10,6 +10,8 @@ import {
     useUpdateLesson,
 } from "../services/courseDetail.mutation";
 import type { ILesson } from "../services/courseDetail.type";
+import { useGetMaterials } from "../services/courseDetail.query";
+import { isVideoMaterial } from "../services/material.util";
 import FormModal from "./FormModal";
 
 interface Props {
@@ -38,6 +40,10 @@ export default function LessonFormButton({
 
     const [title, setTitle] = useState("");
 
+    const [length, setLength] = useState("");
+    const { data: materials, isLoading } = useGetMaterials(courseId, chapterId, open && canEdit ? lesson.id : undefined);
+    const mediaType = materials?.some(isVideoMaterial) ? "VIDEO"
+        : materials?.some((m) => m.fileType === "PDF") ? "PDF" : null;
     const add = useAddNewLesson(courseId, chapterId);
     const update = useUpdateLesson(courseId, chapterId, lesson?.id);
     const remove = useDeleteLesson(courseId, chapterId, lesson?.id);
@@ -45,6 +51,7 @@ export default function LessonFormButton({
 
     const openModal = () => {
         setTitle(canEdit ? lesson.title : "");
+        setLength(String(lesson?.totalLength ?? ""));
         setOpen(true);
     };
     const close = () => setOpen(false);
@@ -61,8 +68,8 @@ export default function LessonFormButton({
                 {
                     title: value,
                     orderIndex: lesson.orderIndex,
-                    contentType: lesson.totalLength ? "VIDEO" : "TEXT",
-                    totalLength: lesson.totalLength,
+                    contentType: mediaType ?? (lesson.totalLength ? "VIDEO" : "TEXT"),
+                    totalLength: mediaType && length ? Number(length) : lesson.totalLength,
                 },
                 {
                     onSuccess: () => {
@@ -101,7 +108,7 @@ export default function LessonFormButton({
         );
     };
 
-    const unchanged = canEdit && title.trim() === lesson.title
+    const unchanged = canEdit && title.trim() === lesson.title && length === String(lesson.totalLength ?? "")
 
     return (
         <>
@@ -130,7 +137,7 @@ export default function LessonFormButton({
                     title={canEdit ? t("lesson.editTitle") : t("lesson.addTitle")}
                     subtitle={chapterTitle}
                     submitLabel={canEdit ? t("editChapter.save") : t("add")}
-                    submitDisabled={!title.trim() || unchanged}
+                    submitDisabled={!title.trim() || unchanged || isLoading}
                     pending={pending}
                     confirmDeleteText={t("lesson.confirmDelete")}
                     onClose={close}
@@ -149,6 +156,17 @@ export default function LessonFormButton({
                             className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg outline-none focus:border-primary"
                         />
                     </div>
+                    {mediaType && (
+                        <label className="block space-y-1 text-sm text-fg-muted">
+                            {t(mediaType === "PDF" ? "lesson.pages" : "lesson.seconds")}
+                            <input
+                                type="number" min={1} max={2147483647} step={1} required
+                                value={length}
+                                onChange={(event) => setLength(event.target.value)}
+                                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-fg"
+                            />
+                        </label>
+                    )}
                 </FormModal>
             )}
         </>

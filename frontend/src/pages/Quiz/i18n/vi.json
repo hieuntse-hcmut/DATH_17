@@ -1,4 +1,7 @@
 {
+  "delete": "Xóa bản nháp",
+  "close": "Đóng bài kiểm tra",
+  "unpublish": "Hủy công bố",
   "list": {
     "title": "Bài kiểm tra",
     "subtitle": "Các bài quiz của khóa học",

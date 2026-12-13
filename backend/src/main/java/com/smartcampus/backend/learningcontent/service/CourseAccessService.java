@@ -49,6 +49,20 @@ public class CourseAccessService {
         throw forbidden("You cannot view the content of this course");
     }
 
+    void requireNoLearningHistory(Long chapterId, Long lessonId) {
+        Boolean used = jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM lessons l
+                    WHERE l.chapter_id = ? AND (? IS NULL OR l.id = ?)
+                      AND (EXISTS (SELECT 1 FROM learning_progress p WHERE p.lesson_id = l.id)
+                        OR EXISTS (SELECT 1 FROM learning_activities a WHERE a.lesson_id = l.id))
+                )
+                """, Boolean.class, chapterId, lessonId, lessonId);
+        if (Boolean.TRUE.equals(used)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot delete content with learning history");
+        }
+    }
+
     private boolean canManage(Course course, Long courseId, CustomUserDetails user) {
         if (hasRole(user, "ADMIN")) {
             return true;

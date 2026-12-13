@@ -66,7 +66,7 @@ class Week42IntegrationTest {
 
     @Test
     void withdrawThenReEnroll_reusesTheSameRecord_andKeepsFullHistory() throws Exception {
-        int enrollmentId = id(call(STUDENT_A, post("/api/courses/9101/enroll"))
+        int enrollmentId = id(addStudent(STUDENT_A_ID)
                 .andExpect(status().isCreated()), "$.data.enrollmentId");
 
         call(STUDENT_A, post("/api/courses/9101/withdraw").contentType(MediaType.APPLICATION_JSON)
@@ -78,7 +78,8 @@ class Week42IntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error_code").value("ENROLLMENT_NOT_ACTIVE"));
 
-        call(STUDENT_A, post("/api/courses/9101/enroll"))
+        assertSelfEnrollmentDenied();
+        addStudent(STUDENT_A_ID)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.enrollmentId").value(enrollmentId))
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"));
@@ -96,16 +97,14 @@ class Week42IntegrationTest {
 
     @Test
     void removedStudent_cannotReEnroll_untilLecturerReinstates() throws Exception {
-        call(STUDENT_A, post("/api/courses/9101/enroll")).andExpect(status().isCreated());
+        addStudent(STUDENT_A_ID).andExpect(status().isCreated());
 
         call(LECTURER_A, post("/api/courses/9101/enrollments/9001/remove").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"reason\":\"Test removal\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("REMOVED"));
 
-        call(STUDENT_A, post("/api/courses/9101/enroll"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error_code").value("ENROLLMENT_REMOVED"));
+        assertSelfEnrollmentDenied();
 
         call(LECTURER_A, post("/api/courses/9101/enrollments").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"studentId\": 9001}"))
@@ -119,7 +118,7 @@ class Week42IntegrationTest {
 
     @Test
     void roster_onlyForTheCourseLecturerAndAdmins() throws Exception {
-        call(STUDENT_A, post("/api/courses/9101/enroll")).andExpect(status().isCreated());
+        addStudent(STUDENT_A_ID).andExpect(status().isCreated());
 
         call(LECTURER_A, get("/api/courses/9101/enrollments"))
                 .andExpect(status().isOk())
@@ -184,7 +183,8 @@ class Week42IntegrationTest {
 
     @Test
     void removal_notifiesTheStudent_whoCanReadIt_butNobodyElseCan() throws Exception {
-        call(STUDENT_A, post("/api/courses/9101/enroll")).andExpect(status().isCreated());
+        addStudent(STUDENT_A_ID).andExpect(status().isCreated());
+        call(STUDENT_A, patch("/api/notifications/me/read-all")).andExpect(status().isOk());
         call(LECTURER_A, post("/api/courses/9101/enrollments/9001/remove")).andExpect(status().isOk());
 
         call(STUDENT_A, get("/api/notifications/me/unread-count")).andExpect(jsonPath("$.data.unread").value(1));
@@ -207,7 +207,7 @@ class Week42IntegrationTest {
 
     @Test
     void completingEveryLesson_reaches100Percent_andNotifiesTheStudent() throws Exception {
-        call(STUDENT_A, post("/api/courses/9101/enroll")).andExpect(status().isCreated());
+        addStudent(STUDENT_A_ID).andExpect(status().isCreated());
         call(STUDENT_A, get("/api/progress/me"))
                 .andExpect(jsonPath("$.data[0].status").value("NOT_STARTED"))
                 .andExpect(jsonPath("$.data[0].totalLessons").value(3));
@@ -258,7 +258,7 @@ class Week42IntegrationTest {
         call(STUDENT_A, get("/api/courses/9101/progress/me"))
                 .andExpect(status().isForbidden());
 
-        call(STUDENT_A, post("/api/courses/9101/enroll")).andExpect(status().isCreated());
+        addStudent(STUDENT_A_ID).andExpect(status().isCreated());
         call(STUDENT_A, put("/api/lessons/9301/progress").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"position\": -1}"))
                 .andExpect(status().isBadRequest())
@@ -267,7 +267,7 @@ class Week42IntegrationTest {
 
     @Test
     void lecturer_seesClassProgress_andOneStudentsDetail() throws Exception {
-        call(STUDENT_A, post("/api/courses/9101/enroll")).andExpect(status().isCreated());
+        addStudent(STUDENT_A_ID).andExpect(status().isCreated());
         call(STUDENT_A, post("/api/lessons/9302/complete")).andExpect(status().isOk());
 
         call(LECTURER_A, get("/api/courses/9101/progress"))
@@ -285,15 +285,15 @@ class Week42IntegrationTest {
 
     @Test
     void analytics_countsEnrollmentsAndCompletion_forCourseStaffOnly() throws Exception {
-        call(STUDENT_A, post("/api/courses/9101/enroll")).andExpect(status().isCreated());
-        call(STUDENT_C, post("/api/courses/9101/enroll")).andExpect(status().isCreated());
+        addStudent(STUDENT_A_ID).andExpect(status().isCreated());
+        addStudent(STUDENT_C_ID).andExpect(status().isCreated());
         call(STUDENT_A, put("/api/lessons/9301/progress").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"position\": 600, \"totalLength\": 600}")).andExpect(status().isOk());
         call(STUDENT_A, post("/api/lessons/9302/complete")).andExpect(status().isOk());
         call(STUDENT_A, put("/api/lessons/9303/progress").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"position\": 10, \"totalLength\": 10}")).andExpect(status().isOk());
         call(STUDENT_C, post("/api/courses/9101/withdraw")).andExpect(status().isOk());
-        call(STUDENT_C, post("/api/courses/9101/enroll")).andExpect(status().isCreated());
+        addStudent(STUDENT_C_ID).andExpect(status().isCreated());
 
         call(LECTURER_A, get("/api/analytics/courses/9101/summary"))
                 .andExpect(status().isOk())
@@ -326,6 +326,16 @@ class Week42IntegrationTest {
     }
 
     // =============================================================== helpers
+
+    private void assertSelfEnrollmentDenied() throws Exception {
+        call(STUDENT_A, post("/api/courses/9101/enroll")).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error_code").value("SELF_ENROLLMENT_DISABLED"));
+    }
+
+    private ResultActions addStudent(int studentId) throws Exception {
+        return call(LECTURER_A, post("/api/courses/9101/enrollments").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"studentId\":" + studentId + "}"));
+    }
 
     private ResultActions call(String username, MockHttpServletRequestBuilder request) throws Exception {
         return mockMvc.perform(request.with(user(username)));

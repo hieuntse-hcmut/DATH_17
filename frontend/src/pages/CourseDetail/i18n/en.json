@@ -69,6 +69,8 @@
         "deleted": "Chapter deleted"
     },
     "lesson": {
+    "pages": "PDF page count",
+    "seconds": "Video duration (seconds)",
     "addButton": "Add lesson",
     "addTitle": "Add new lesson",
     "editTitle": "Edit lesson",

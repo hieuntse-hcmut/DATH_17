@@ -2,11 +2,12 @@ import { Link, useSearchParams } from "react-router";
 import { useMe } from "~/services/me.query";
 import { useQuery } from "@tanstack/react-query";
 import { getApi } from "~/config/axiosClient";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faChevronRight } from "@fortawesome/free-solid-svg-icons";
 
+import AddStudent from "./components/AddStudent";
 import CourseCard from "./components/CourseCard";
 import CourseToolbar from "./components/CourseToolbar";
 import { useGetMyCourses } from "./services/myCourses.query";
@@ -51,16 +52,19 @@ export default function MyCoursesPage() {
         enabled: staff,
     });
     const { data, isLoading, isError, refetch } = useGetMyCourses({
+        enabled: !!me && me.role !== "ADMIN",
         staleTime: 30_000
     });
 
     const [tab, setTab] = useState<CourseTab>("learning");
-    const [searchParams] = useSearchParams();
-    const [keyword, setKeyword] = useState(() => searchParams.get("search") ?? "");
-
-    useEffect(() => {
-        setKeyword(searchParams.get("search") ?? "");
-    }, [searchParams]);
+    const [searchParams, setSearchParams] = useSearchParams();
+    const keyword = searchParams.get("search") ?? "";
+    const setKeyword = (value: string) => {
+        const next = new URLSearchParams(searchParams);
+        if (value) next.set("search", value);
+        else next.delete("search");
+        setSearchParams(next, { replace: true });
+    };
     const [sort, setSort] = useState<CourseSort>("name");
     const [view, setView] = useState<CourseView>("grid");
 
@@ -89,13 +93,16 @@ export default function MyCoursesPage() {
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 md:px-6">
             {staff && (
                 <section className="rounded-xl border border-border bg-surface p-4">
-                    <h2 className="font-semibold">Learning Analytics</h2>
+                    <h2 className="font-semibold">{t("managedCourses")}</h2>
                     {managed.isLoading && <p>Đang tải khóa học...</p>}
                     {managed.isError && <p>Không tải được khóa học.</p>}
                     {managed.data?.map((course) => (
-                        <Link key={course.courseId} className="block py-2 text-primary" to={`/courses/${course.courseId}/analytics`}>
-                            {course.courseTitle} — Analytics
-                        </Link>
+                        <div key={course.courseId} className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-3">
+                            <Link className="text-primary" to={`/courses/${course.courseId}/analytics`}>
+                                {course.courseTitle} — Analytics
+                            </Link>
+                            <AddStudent courseId={course.courseId} admin={me?.role === "ADMIN"} />
+                        </div>
                     ))}
                 </section>
             )}
@@ -125,18 +132,6 @@ export default function MyCoursesPage() {
                         {t("subtitle")}
                     </p>
                 </div>
-                {/* <button
-                    type="button"
-                    className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                    <FontAwesomeIcon
-                        icon={faCirclePlus}
-                        className="text-[16px]"
-                        aria-hidden
-                    />{" "}
-                    {t("register")}
-                </button> */}
-                {/* TODO */}
             </div>
 
             <CourseToolbar

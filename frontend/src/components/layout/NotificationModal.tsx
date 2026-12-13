@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 import { Link, useNavigate } from "react-router"
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
 import { faBell, faXmark, faTriangleExclamation, faCheckCircle } from "@fortawesome/free-solid-svg-icons"
-import { useToast } from "~/components/Toast"
+import { useToast } from "~/components/Toast/context"
 import { accessTokenStorage } from "~/config/accessTokenStorage"
 import { getErrorMessage } from "~/utils/getErrorMessage"
 import {

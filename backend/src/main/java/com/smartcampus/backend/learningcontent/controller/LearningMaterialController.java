@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaTypeFactory;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.multipart.MultipartFile;
@@ -97,9 +98,13 @@ public class LearningMaterialController {
     ) {
         Resource resource = materialService.downloadMaterial(
                 courseId, chapterId, lessonId, materialId, currentUser);
+        // Storage names are validated UUIDs with an allowlisted extension.
+        String name = resource.getFilename();
+        int dot = name == null ? -1 : name.lastIndexOf('.');
+        String extension = dot < 0 ? "" : name.substring(dot);
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=material")
-                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=material" + extension)
+                .contentType(MediaTypeFactory.getMediaType(resource).orElse(MediaType.APPLICATION_OCTET_STREAM))
                 .body(resource);
     }
 

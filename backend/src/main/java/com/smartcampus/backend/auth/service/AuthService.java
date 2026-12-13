@@ -1,5 +1,7 @@
 package com.smartcampus.backend.auth.service;
 
+import static com.smartcampus.backend.common.security.PasswordLimits.exceedsBCryptLimit;
+
 import com.smartcampus.backend.auth.dto.AuthResponse;
 import com.smartcampus.backend.auth.dto.CurrentUserResponse;
 import com.smartcampus.backend.auth.dto.LoginRequest;
@@ -18,6 +20,7 @@ import com.smartcampus.backend.auth.security.JwtService;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -47,6 +50,9 @@ public class AuthService {
 
     public AuthResponse login(LoginRequest request) {
 
+        if (exceedsBCryptLimit(request.password())) {
+            throw new BadCredentialsException("Invalid credentials");
+        }
         Authentication authentication =
                 authenticationManager.authenticate(
                         new UsernamePasswordAuthenticationToken(
@@ -70,7 +76,10 @@ public class AuthService {
     }
     @Transactional
     public void register(RegisterRequest request) {
-        String username = request.username().trim();
+        if (exceedsBCryptLimit(request.password())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password exceeds 72 UTF-8 bytes");
+        }
+        String username = request.username();
         String email = request.email().trim().toLowerCase(java.util.Locale.ROOT);
         String fullName = request.fullName().trim();
 

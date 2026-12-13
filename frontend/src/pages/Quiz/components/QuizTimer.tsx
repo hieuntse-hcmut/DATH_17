@@ -14,14 +14,14 @@ const pad = (n: number) => String(n).padStart(2, '0')
 export default function QuizTimer({ totalSeconds, onExpire, paused }: Props) {
   const { t } = useTranslation('quiz')
   // Tính theo mốc thời gian thực để không lệch khi tab bị throttle
-  const endAt = useRef(Date.now() + totalSeconds * 1000)
+  const endAt = useState(() => Date.now() + totalSeconds * 1000)[0]
   const [left, setLeft] = useState(totalSeconds)
   const expired = useRef(false)
 
   useEffect(() => {
     if (paused) return
     const id = window.setInterval(() => {
-      const s = Math.max(0, Math.round((endAt.current - Date.now()) / 1000))
+      const s = Math.max(0, Math.round((endAt - Date.now()) / 1000))
       setLeft(s)
       if (s === 0 && !expired.current) {
         expired.current = true
@@ -29,7 +29,7 @@ export default function QuizTimer({ totalSeconds, onExpire, paused }: Props) {
       }
     }, 500)
     return () => window.clearInterval(id)
-  }, [paused, onExpire])
+  }, [paused, onExpire, endAt])
 
   const urgent = left <= 60
 

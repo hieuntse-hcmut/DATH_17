@@ -1,5 +1,6 @@
 package com.smartcampus.backend.assessment;
 
+import com.smartcampus.backend.common.validation.TextColumn;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -13,14 +14,14 @@ import java.util.List;
 public final class AssessmentModels {
     private AssessmentModels() {}
 
-    public record OptionInput(@NotBlank String content, boolean correct) {}
-    public record QuestionInput(@NotBlank String content, @NotBlank String type,
+    public record OptionInput(@NotBlank @TextColumn String content, boolean correct) {}
+    public record QuestionInput(@NotBlank @TextColumn String content, @NotBlank String type,
                                 List<@NotNull @Valid OptionInput> options) {}
     public record OptionView(Long id, String content, Boolean correct, int orderIndex) {}
     public record QuestionView(Long id, Long courseId, String content, String type,
                                List<OptionView> options) {}
     public record QuizQuestionInput(@NotNull @Positive Long questionId,
-                                    @NotNull @Positive BigDecimal points) {}
+                                    @NotNull @Positive @jakarta.validation.constraints.Digits(integer = 6, fraction = 2) BigDecimal points) {}
     public record QuizInput(@NotBlank @Size(max = 255) String title,
                             LocalDateTime startTime, LocalDateTime endTime,
                             @Positive Integer durationMinutes, @NotNull @Positive Integer maxAttempts,

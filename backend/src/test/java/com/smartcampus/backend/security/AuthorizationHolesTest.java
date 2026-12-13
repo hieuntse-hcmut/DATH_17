@@ -22,6 +22,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -65,6 +66,93 @@ class AuthorizationHolesTest {
 
     // ================================================================ course
 
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "student_a,403", "student_c,403", "lecturer_b,403", "lecturer_a,201", "admin_a,201"
+    })
+    void onlyCourseManagersMayAddStudents(String actor, int expected) throws Exception {
+        as(actor, post("/api/courses/9101/enrollments").contentType(JSON)
+                .content("{\"studentId\":9001}")).andExpect(status().is(expected));
+        assertEquals(expected == 201 ? 1 : 0, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM enrollments WHERE course_id=9101 AND student_id=9001", Integer.class));
+    }
+
+    @Test
+    void assignedLecturerCanEnrollAndStudentCannotRejoinAlone() throws Exception {
+        jdbc.update("INSERT INTO course_lecturers(course_id, lecturer_id) VALUES (9101, 9004)");
+        as(LECTURER_OTHER, post("/api/courses/9101/enrollments").contentType(JSON)
+                .content("{\"studentId\":9001}")).andExpect(status().isCreated());
+        as(STUDENT, post("/api/courses/9101/withdraw")).andExpect(status().isOk());
+        as(STUDENT, post("/api/courses/9101/enroll")).andExpect(status().isForbidden());
+        assertEquals("WITHDRAWN", jdbc.queryForObject(
+                "SELECT status FROM enrollments WHERE course_id=9101 AND student_id=9001", String.class));
+    }
+
+    @Test
+    void draftVisibilityDependsOnAssignment() throws Exception {
+        as(LECTURER_OTHER, get("/api/courses")).andExpect(jsonPath("$[?(@.id == 9102)]").isEmpty());
+        as(LECTURER_OTHER, get("/api/courses/9102")).andExpect(status().isNotFound());
+        as(LECTURER_OWNER, get("/api/courses/9102")).andExpect(status().isOk());
+        jdbc.update("INSERT INTO course_lecturers(course_id, lecturer_id) VALUES (9102, 9004)");
+        as(LECTURER_OTHER, get("/api/courses/9102")).andExpect(status().isOk());
+    }
+
+    @Test
+    void deactivationRevokesOriginalAndRenewedSessionsEvenAfterReactivation() throws Exception {
+        String body = as(STUDENT, post("/api/auth/renew")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String renewed = "Bearer " + JsonPath.<String>read(body, "$.accessToken");
+        mvc.perform(get("/api/auth/me").header("Authorization", renewed)).andExpect(status().isOk());
+        for (String state : new String[]{"INACTIVE", "ACTIVE"}) {
+            as("admin_a", patch("/api/admin/users/9001/status").contentType(JSON)
+                    .content("{\"status\":\"" + state + "\"}")).andExpect(status().isOk());
+            as(STUDENT, get("/api/auth/me")).andExpect(status().isUnauthorized());
+            mvc.perform(post("/api/auth/renew").header("Authorization", renewed)).andExpect(status().isUnauthorized());
+        }
+        assertEquals(2, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM audit_logs WHERE acting_user_id=9005 AND target_user_id=9001", Integer.class));
+        assertEquals(200, login(STUDENT, "123456").getResponse().getStatus());
+    }
+
+    @Test
+    void roleChangeRevokesOldToken() throws Exception {
+        token(STUDENT);
+        as("admin_a", patch("/api/admin/users/9001/role").contentType(JSON)
+                .content("{\"role\":\"LECTURER\"}")).andExpect(status().isOk());
+        as(STUDENT, get("/api/auth/me")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void statusRequiresAdminAndProtectsAdmins() throws Exception {
+        as(STUDENT, patch("/api/admin/users/9006/status").contentType(JSON)
+                .content("{\"status\":\"INACTIVE\"}")).andExpect(status().isForbidden());
+        as("admin_a", patch("/api/admin/users/9005/status").contentType(JSON)
+                .content("{\"status\":\"INACTIVE\"}")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void descriptionChecksBytesBeforeDatabaseWrite() throws Exception {
+        as(LECTURER_OWNER, post("/api/courses").contentType(JSON)
+                .content("{\"title\":\"Example\",\"description\":\"" + "ệ".repeat(22000) + "\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void quizActivityCountsTowardRiskEligibility() throws Exception {
+        enrollStudent();
+        jdbc.update("UPDATE enrollments SET enrolled_at=CURRENT_TIMESTAMP - INTERVAL 5 DAY WHERE student_id=9001");
+        jdbc.update("INSERT INTO quiz_activity_days VALUES (9001,9101,CURRENT_DATE - INTERVAL 1 DAY),(9001,9101,CURRENT_DATE)");
+        as(LECTURER_OWNER, post("/api/analytics/courses/9101/recompute"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").value(1));
+        assertEquals(0, jdbc.queryForObject("""
+                SELECT f.factor_value FROM risk_factors f JOIN risk_assessments r ON r.id=f.risk_assessment_id
+                WHERE r.student_id=9001 AND r.course_id=9101 AND f.factor_type='INACTIVITY'
+                ORDER BY r.id DESC LIMIT 1
+                """, Integer.class));
+    }
+
     @Test
     void student_cannotCreateCourse() throws Exception {
         as(STUDENT, post("/api/courses").contentType(JSON).content("""
@@ -106,8 +194,8 @@ class AuthorizationHolesTest {
     void student_cannotReopenClosedCourse_thenSelfEnroll() throws Exception {
         as(STUDENT, put("/api/courses/9103").contentType(JSON).content(PUBLISH_AND_OPEN));
         as(STUDENT, post("/api/courses/9103/enroll"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error_code").value("ENROLLMENT_CLOSED"));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error_code").value("SELF_ENROLLMENT_DISABLED"));
     }
 
     /** Chuỗi tấn công: student tự publish khoá DRAFT rồi tự enroll. */
@@ -115,8 +203,8 @@ class AuthorizationHolesTest {
     void student_cannotPublishDraftCourse_thenSelfEnroll() throws Exception {
         as(STUDENT, put("/api/courses/9102").contentType(JSON).content(PUBLISH_AND_OPEN));
         as(STUDENT, post("/api/courses/9102/enroll"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error_code").value("COURSE_NOT_PUBLISHED"));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error_code").value("SELF_ENROLLMENT_DISABLED"));
     }
 
     @Test
@@ -145,7 +233,7 @@ class AuthorizationHolesTest {
     /** Đối chứng: student đã enroll vẫn đọc được nội dung. */
     @Test
     void enrolledStudent_canReadCourseContent() throws Exception {
-        enroll(STUDENT, 9101);
+        enrollStudent();
         as(STUDENT, get("/api/courses/9101/chapters"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2));
@@ -156,7 +244,7 @@ class AuthorizationHolesTest {
     /** "Mark as done" chỉ dành cho nội dung không đo được (TEXT). Video/PDF phải qua PUT /progress. */
     @Test
     void student_cannotMarkVideoLessonDone_withoutWatching() throws Exception {
-        enroll(STUDENT, 9101);
+        enrollStudent();
         as(STUDENT, post("/api/lessons/9301/complete")).andExpect(status().isBadRequest());
         as(STUDENT, post("/api/lessons/9302/complete")).andExpect(status().isOk());
     }
@@ -164,7 +252,7 @@ class AuthorizationHolesTest {
     /** V5: độ dài bài lấy từ lessons.total_length (9301 = 600 giây), không lấy từ body. */
     @Test
     void student_cannotCompleteVideo_byFakingTotalLength() throws Exception {
-        enroll(STUDENT, 9101);
+        enrollStudent();
         as(STUDENT, put("/api/lessons/9301/progress").contentType(JSON)
                 .content("{\"position\": 1, \"totalLength\": 1}"))
                 .andExpect(status().isOk())
@@ -193,7 +281,7 @@ class AuthorizationHolesTest {
         int quizId = JsonPath.read(quiz, "$.quiz.id");
         as(LECTURER_OWNER, post("/api/courses/9101/quizzes/" + quizId + "/publish")).andExpect(status().isOk());
 
-        enroll(STUDENT, 9101);
+        enrollStudent();
         as(STUDENT, get("/api/courses/9101/quizzes/" + quizId)).andExpect(status().isForbidden());
     }
 
@@ -233,7 +321,8 @@ class AuthorizationHolesTest {
                 .andReturn();
     }
 
-    private void enroll(String username, int courseId) throws Exception {
-        as(username, post("/api/courses/" + courseId + "/enroll")).andExpect(status().isCreated());
+    private void enrollStudent() throws Exception {
+        as(LECTURER_OWNER, post("/api/courses/9101/enrollments").contentType(JSON)
+                .content("{\"studentId\":9001}")).andExpect(status().isCreated());
     }
 }

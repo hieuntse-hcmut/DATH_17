@@ -43,12 +43,14 @@ public class CourseAccess {
         requireCourse(courseId);
         if (hasRole("ADMIN") || hasRole("LECTURER") && isStaff(courseId)) return;
         Integer count = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM enrollments WHERE course_id = ? AND student_id = ? AND status = 'ACTIVE'
+                SELECT COUNT(*) FROM enrollments e JOIN courses c ON c.id = e.course_id
+                WHERE e.course_id = ? AND e.student_id = ? AND e.status = 'ACTIVE'
+                  AND c.publication_state = 'PUBLISHED'
                 """, Integer.class, courseId, userId());
         if (!hasRole("STUDENT") || count == null || count == 0) forbidden();
     }
 
-    private boolean isStaff(Long courseId) {
+    public boolean isStaff(Long courseId) {
         Integer count = jdbc.queryForObject("""
                 SELECT COUNT(*) FROM courses c LEFT JOIN course_lecturers cl ON cl.course_id = c.id
                 WHERE c.id = ? AND (c.created_by = ? OR cl.lecturer_id = ?)

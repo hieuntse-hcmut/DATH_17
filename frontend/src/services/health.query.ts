@@ -1,10 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryOptions } from "@tanstack/react-query";
 
 import { getHealth } from "~/services/health.api";
-import type { IPostExample } from "~/services/example.type";
 
-export const useGetHealth = (options?: any) => {
-    return useQuery<IPostExample[]>({
+
+export const useGetHealth = (options?: Omit<UseQueryOptions<string>, "queryKey" | "queryFn">) => {
+    return useQuery<string>({
         queryKey: ["health"],
         queryFn: () => getHealth(),
         ...options,

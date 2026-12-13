@@ -78,7 +78,7 @@ public class LearningMaterialService {
                 request.fileType().trim()
         );
 
-        saveVideoLength(lesson, request.fileType(), request.totalLength());
+        saveMediaLength(lesson, request.fileType(), request.totalLength());
         return toResponse(materialRepository.save(material));
     }
 
@@ -149,7 +149,7 @@ public class LearningMaterialService {
                 request.fileType().trim()
         );
 
-        saveVideoLength(lesson, request.fileType(), request.totalLength());
+        saveMediaLength(lesson, request.fileType(), request.totalLength());
         if (!previousFile.equals(material.getFileUrl())) {
             deleteAfterCommit(previousFile);
         }
@@ -201,8 +201,8 @@ public class LearningMaterialService {
         });
     }
 
-    private void saveVideoLength(Lesson lesson, String fileType, Integer totalLength) {
-        if ("VIDEO".equalsIgnoreCase(fileType.trim()) && totalLength != null) {
+    private void saveMediaLength(Lesson lesson, String fileType, Integer totalLength) {
+        if (LessonService.MEASURABLE_TYPES.contains(fileType.trim().toUpperCase(java.util.Locale.ROOT)) && totalLength != null) {
             lesson.update(lesson.getTitle(), lesson.getOrderIndex(), totalLength);
         }
     }

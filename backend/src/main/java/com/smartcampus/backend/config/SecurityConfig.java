@@ -85,13 +85,18 @@ public class SecurityConfig {
     }
 
     @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
+    public CorsConfigurationSource corsConfigurationSource(
+            @org.springframework.beans.factory.annotation.Value(
+                    "${CORS_ALLOWED_ORIGINS:http://localhost:5173,https://dath-17-frontend.vercel.app}")
+            String origins) {
         CorsConfiguration config = new CorsConfiguration();
 
-        config.setAllowedOrigins(List.of(
-                "http://localhost:5173",
-                "https://dath-17-frontend.vercel.app"
-        ));
+        List<String> allowed = java.util.Arrays.stream(origins.split(","))
+                .map(String::trim).filter(origin -> !origin.isEmpty()).toList();
+        if (allowed.stream().anyMatch(origin -> origin.contains("*"))) {
+            throw new IllegalArgumentException("CORS_ALLOWED_ORIGINS requires exact origins");
+        }
+        config.setAllowedOrigins(allowed);
 
         config.setAllowedMethods(List.of(
                 "GET",

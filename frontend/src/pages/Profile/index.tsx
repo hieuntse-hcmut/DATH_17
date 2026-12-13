@@ -34,7 +34,7 @@ export default function Profile() {
     isLoading: areCoursesLoading,
     isError: areCoursesError,
     refetch: refetchCourses,
-  } = useProfileCourses({ staleTime: 30_000 });
+  } = useProfileCourses({ staleTime: 30_000, enabled: !!me && me.role !== "ADMIN" });
   const logout = useLogout();
   const [isDark, setIsDark] = useState<boolean>(() => {
     return document.documentElement.classList.contains("dark");

@@ -1,3 +1,7 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { deleteApi, postApi } from "~/config/axiosClient";
+import { useToast } from "~/components/Toast/context";
+import { quizKeys } from "./services/quiz.query";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -15,12 +19,15 @@ import { useMyAttempts, useQuizzes } from "./services/quiz.query";
 import type { Quiz } from "./services/quiz.type";
 import { useMe } from "~/services/me.query";
 
+// The API uses campus wall time without an offset.
+const campusDate = (iso: string) => new Date(iso + "+07:00");
+
 function window_(q: Quiz) {
   const now = Date.now();
   if (q.status !== "PUBLISHED") return "unavailable" as const;
-  if (q.startTime && now < new Date(q.startTime).getTime())
+  if (q.startTime && now < campusDate(q.startTime).getTime())
     return "notOpen" as const;
-  if (q.endTime && now > new Date(q.endTime).getTime())
+  if (q.endTime && now > campusDate(q.endTime).getTime())
     return "closed" as const;
   return "open" as const;
 }
@@ -32,6 +39,19 @@ export default function QuizList() {
   const { data: me } = useMe();
   const staff = me?.role === "LECTURER" || me?.role === "ADMIN";
   const { data: attempts } = useMyAttempts(courseId, me?.role === "STUDENT");
+  const cache = useQueryClient();
+  const toast = useToast();
+  const lifecycle = useMutation({
+    mutationFn: ({ id, action }: { id: number; action: "delete" | "close" | "unpublish" }) => {
+      const path = "/courses/" + courseId + "/quizzes/" + id;
+      return action === "delete" ? deleteApi(path) : postApi(path + "/" + action);
+    },
+    onError: (error) => toast.error(error.message),
+    onSuccess: async (_, { id }) => {
+      cache.removeQueries({ queryKey: ["quizDetail", courseId, id] });
+      await cache.invalidateQueries({ queryKey: quizKeys.list(courseId) });
+    },
+  });
   const [openHistory, setOpenHistory] = useState<number | null>(null);
 
 
@@ -39,7 +59,8 @@ export default function QuizList() {
     new Intl.DateTimeFormat(i18n.language, {
       dateStyle: "medium",
       timeStyle: "short",
-    }).format(new Date(iso));
+      timeZone: "Asia/Ho_Chi_Minh",
+    }).format(campusDate(iso));
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8">
@@ -129,6 +150,16 @@ export default function QuizList() {
                     >
                       {t("stats.title", "Thống kê")}
                     </Link>
+                  {(q.status === "DRAFT" ? ["delete"] as const :
+                    q.status === "PUBLISHED" ? ["unpublish", "close"] as const : []).map(action => (
+                    <button key={action} disabled={lifecycle.isPending} type="button"
+                      className="rounded-lg border border-border px-3 py-2 text-sm text-link"
+                      onClick={() => {
+                        if (window.confirm(t(action) + " — " + q.title + "?")) lifecycle.mutate({ id: q.id, action });
+                      }}>
+                      {t(action)}
+                    </button>
+                  ))}
                   <Link
                     to={`/courses/${courseId}/quizzes/${q.id}?edit`}
                     className="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover"

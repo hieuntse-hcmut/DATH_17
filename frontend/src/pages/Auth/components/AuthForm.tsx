@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
@@ -14,7 +14,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import { Link, useNavigate } from 'react-router'
 import { useLogin, useRegister } from '../services/auth.query'
-import { useToast } from '~/components/Toast'
+import { useToast } from '~/components/Toast/context'
 import { getErrorMessage } from '~/utils/getErrorMessage'
 
 type FieldName = 'username' | 'fullName' | 'email' | 'password' | 'confirmPassword'
@@ -83,14 +83,6 @@ export default function AuthForm({ isLogin }: { isLogin: boolean }) {
   const [remember, setRemember] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
-
-  // Đổi giữa đăng nhập <-> đăng ký thì reset form
-  useEffect(() => {
-    setValues(emptyValues)
-    setErrors({})
-    setShowPassword(false)
-    setShowConfirmPassword(false)
-  }, [isLogin])
 
   const handleChange = (name: FieldName, value: string) => {
     setValues((v) => ({ ...v, [name]: value }))

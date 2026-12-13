@@ -1,4 +1,12 @@
 {
+  "managedCourses": "Khóa học quản lý",
+  "addStudent": "Thêm sinh viên",
+  "studentId": "ID sinh viên",
+  "override": "Thêm khi đã đóng đăng ký",
+  "reason": "Lý do",
+  "confirmOverride": "Xác nhận thêm sinh viên khi khóa học đã đóng đăng ký?",
+  "studentAdded": "Đã thêm sinh viên #{{id}} vào khóa học.",
+  "cancelAdd": "Hủy",
   "breadcrumb": {
     "study": "Học tập",
     "current": "Khoá học của tôi"

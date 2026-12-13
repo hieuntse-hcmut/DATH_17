@@ -8,7 +8,7 @@ import {
     useDeleteChapter,
     useUpdateChapter,
 } from "../services/courseDetail.mutation";
-import { useToast } from "~/components/Toast";
+import { useToast } from "~/components/Toast/context";
 import { getErrorMessage } from "~/utils/getErrorMessage";
 import FormModal from "./FormModal";
 

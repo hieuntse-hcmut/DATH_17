@@ -27,7 +27,7 @@ public class AttemptController {
         return service.start(courseId, quizId, request == null ? null : request.password());
     }
 
-    @Operation(summary = "Autosave the answers of an in-progress attempt (student only)")
+    @Operation(summary = "Autosave supplied answers only. Send null for a question to clear it (student only)")
     @PutMapping("/{attemptId}/answers")
     public ResponseEntity<Void> save(@PathVariable @Positive Long courseId, @PathVariable @Positive Long quizId,
                                      @PathVariable @Positive Long attemptId, @RequestBody SubmitRequest body) {

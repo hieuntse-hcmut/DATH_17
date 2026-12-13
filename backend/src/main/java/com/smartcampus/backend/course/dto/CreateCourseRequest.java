@@ -1,5 +1,6 @@
 package com.smartcampus.backend.course.dto;
 
+import com.smartcampus.backend.common.validation.TextColumn;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.smartcampus.backend.course.entity.PublicationState;
 import jakarta.validation.constraints.NotBlank;
@@ -14,7 +15,7 @@ import jakarta.validation.constraints.Size;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record CreateCourseRequest(
         @NotBlank @Size(max = 255) String title,
-        String description,
+        @TextColumn String description,
         PublicationState publicationState,
         Boolean enrollmentOpen
 ) {}

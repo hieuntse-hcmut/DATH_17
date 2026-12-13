@@ -1,13 +1,11 @@
 import { useState } from "react"
-import { useNavigate } from "react-router"
+import { Link, useNavigate } from "react-router"
 import { useTranslation } from "react-i18next"
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
 import { 
     faMagnifyingGlass,  
     faChevronDown, 
     faUser, 
-    faFileLines, 
-    faCalendarDays, 
     faPalette, 
     faGlobe, 
     faRightFromBracket
@@ -24,7 +22,7 @@ const getCurrentTheme = (): Theme =>
   document.documentElement.classList.contains('dark') ? 'dark' : 'light'
 
 export default function Header() {
-    const { t, i18n } = useTranslation()
+    const { t, i18n } = useTranslation(["common", "userList", "adminCourseList"])
     const {data: me} = useMe();
     const [isOpen, setIsOpen] = useState(false)
     const [theme, setTheme] = useState<Theme>(getCurrentTheme)
@@ -134,21 +132,23 @@ export default function Header() {
 
                             {/* Danh sách menu liên kết */}
                             <div className="py-1 border-b border-[#E2E7FF] dark:border-gray-800 text-sm text-[#464555] dark:text-gray-300">
-                                <a href="#" className="flex items-center justify-between px-4 py-2.5 hover:bg-[#F2F3FF] dark:hover:bg-gray-800 transition-colors">
+                                <Link to="/profile" onClick={() => setIsOpen(false)} className="flex items-center justify-between px-4 py-2.5 hover:bg-[#F2F3FF] dark:hover:bg-gray-800 transition-colors">
                                     <div className="flex items-center gap-3">
                                         <FontAwesomeIcon icon={faUser} className="w-4 h-4 text-[#777587] dark:text-gray-400" />
                                         <span>{t('header.profile', 'Hồ sơ cá nhân')}</span>
                                     </div>
                                     <span className="text-gray-400">›</span>
-                                </a>
-                                <a href="#" className="flex items-center px-4 py-2.5 hover:bg-[#F2F3FF] dark:hover:bg-gray-800 transition-colors gap-3">
-                                    <FontAwesomeIcon icon={faFileLines} className="w-4 h-4 text-[#777587] dark:text-gray-400" />
-                                    <span>{t('header.grades', 'Bảng điểm chi tiết')}</span>
-                                </a>
-                                <a href="#" className="flex items-center px-4 py-2.5 hover:bg-[#F2F3FF] dark:hover:bg-gray-800 transition-colors gap-3">
-                                    <FontAwesomeIcon icon={faCalendarDays} className="w-4 h-4 text-[#777587] dark:text-gray-400" />
-                                    <span>{t('header.schedule', 'Lịch học & Thi')}</span>
-                                </a>
+                                </Link>
+                                {me?.role === "ADMIN" && (
+                                    <>
+                                        <Link to="/admin/users" onClick={() => setIsOpen(false)} className="block px-4 py-2.5 hover:bg-surface">
+                                            {t("userList:breadcrumb.userList")}
+                                        </Link>
+                                        <Link to="/admin/courses" onClick={() => setIsOpen(false)} className="block px-4 py-2.5 hover:bg-surface">
+                                            {t("adminCourseList:breadcrumb.courses")}
+                                        </Link>
+                                    </>
+                                )}
                             </div>
 
                             {/* Khu vực Giao diện & Ngôn ngữ */}

@@ -110,6 +110,24 @@ public class AssessmentController {
         return service.statistics(courseId, quizId);
     }
 
+    @PostMapping("/quizzes/{quizId}/close")
+    public ResponseEntity<Void> close(@PathVariable @Positive Long courseId, @PathVariable @Positive Long quizId) {
+        service.changePublication(courseId, quizId, "CLOSED");
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/quizzes/{quizId}/unpublish")
+    public ResponseEntity<Void> unpublish(@PathVariable @Positive Long courseId, @PathVariable @Positive Long quizId) {
+        service.changePublication(courseId, quizId, "DRAFT");
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/quizzes/{quizId}")
+    public ResponseEntity<Void> deleteDraft(@PathVariable @Positive Long courseId, @PathVariable @Positive Long quizId) {
+        service.changePublication(courseId, quizId, "DELETE");
+        return ResponseEntity.noContent().build();
+    }
+
     @Operation(summary = "Publish a draft quiz")
     @PostMapping("/quizzes/{quizId}/publish")
     public QuizView publish(@PathVariable @Positive Long courseId, @PathVariable @Positive Long quizId) {

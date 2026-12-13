@@ -1,55 +1,62 @@
 import { lazy } from "react";
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate } from "react-router";
 
 import MainLayout from "~/layouts/Main.layout";
 
 // Lazy load components
-const Home = lazy(() => import("~/pages/Home"));
-const Auth = lazy(() => import("~/pages/Auth"));
-const MyCourses = lazy(() => import("~/pages/MyCourses"));
-const CourseDetail = lazy(() => import("~/pages/CourseDetail"));
-const CourseAnalytics = lazy(() => import("~/pages/CourseAnalytics"));
-const QuizCourses = lazy(() => import("~/pages/Quiz/QuizCourses"));
-const QuizList = lazy(() => import("~/pages/Quiz"));
-const QuizAttempt = lazy(() => import("~/pages/Quiz/components/QuizAttempt"));
-const QuestionBank = lazy(() => import("~/pages/Quiz/QuestionBank"));
-const QuizStatistics = lazy(() => import("~/pages/Quiz/QuizStatistics"));
-const Discuss = lazy(() => import("~/components/Discuss"));
+const pages = {
+    Home: lazy(() => import("~/pages/Home")),
+    Auth: lazy(() => import("~/pages/Auth")),
+    MyCourses: lazy(() => import("~/pages/MyCourses")),
+    CourseDetail: lazy(() => import("~/pages/CourseDetail")),
+    CourseAnalytics: lazy(() => import("~/pages/CourseAnalytics")),
+    QuizCourses: lazy(() => import("~/pages/Quiz/QuizCourses")),
+    QuizList: lazy(() => import("~/pages/Quiz")),
+    QuizAttempt: lazy(() => import("~/pages/Quiz/components/QuizAttempt")),
+    QuestionBank: lazy(() => import("~/pages/Quiz/QuestionBank")),
+    QuizStatistics: lazy(() => import("~/pages/Quiz/QuizStatistics")),
+    Profile: lazy(() => import("~/pages/Profile")),
+    AdminLayout: lazy(() => import("~/layouts/Admin.layout")),
+    UserList: lazy(() => import("~/pages/UserList")),
+    AdminCourseList: lazy(() => import("~/pages/AdminCourseList")),
+};
 
 export const router = createBrowserRouter([
     {
         path: "/",
         element: <MainLayout />,
         children: [
-            { index: true, element: <Home /> },
-            { path: "my-courses", element: <MyCourses /> },
-            { path: "quizzes", element: <QuizCourses /> },
-            { path: "courses/:courseId/quizzes", element: <QuizList /> },
-            { path: "courses/:courseId/quizzes/:quizId", element: <QuizAttempt /> },
-            { path: "courses/:courseId/quizzes/:quizId/questions", element: <QuestionBank /> },
-            { path: "courses/:courseId/quizzes/:quizId/statistics", element: <QuizStatistics /> },
-            { path: "courses/:courseId/analytics", element: <CourseAnalytics /> },
+            { index: true, element: <pages.Home /> },
+            { path: "my-courses", element: <pages.MyCourses /> },
+            { path: "quizzes", element: <pages.QuizCourses /> },
+            { path: "courses/:courseId/quizzes", element: <pages.QuizList /> },
+            { path: "courses/:courseId/quizzes/:quizId", element: <pages.QuizAttempt /> },
+            { path: "courses/:courseId/quizzes/:quizId/questions", element: <pages.QuestionBank /> },
+            { path: "courses/:courseId/quizzes/:quizId/statistics", element: <pages.QuizStatistics /> },
+            { path: "courses/:courseId/analytics", element: <pages.CourseAnalytics /> },
             {
                 path: "courses/:courseId/lessons/:lessonId?",
-                element: <CourseDetail />,
+                element: <pages.CourseDetail />,
             },
-            { 
-              path: '/discuss',
-              element: <Discuss />,
-            },
-            //   {
-            //     path: '/example',
-            //     element: <div>Example Page</div>,
-            //     children: []
-            //   } => example routes
+            { path: "profile", element: <pages.Profile /> },
+            { path: "discuss", element: <Navigate to="/my-courses" replace /> },
+        ],
+    },
+    {
+        path: "/admin",
+        element: <pages.AdminLayout />,
+        children: [
+            { index: true, element: <Navigate to="users" replace /> },
+            { path: "users", element: <pages.UserList /> },
+            { path: "courses", element: <pages.AdminCourseList /> },
         ],
     },
     {
         path: "/login",
-        element: <Auth isLogin={true} />,
+        element: <pages.Auth isLogin={true} />,
     },
     {
         path: "/register",
-        element: <Auth isLogin={false} />,
+        element: <pages.Auth isLogin={false} />,
     },
 ]);

@@ -1,4 +1,12 @@
 {
+  "managedCourses": "Managed courses",
+  "addStudent": "Add student",
+  "studentId": "Student ID",
+  "override": "Override closed enrollment",
+  "reason": "Reason",
+  "confirmOverride": "Add this student despite the closed enrollment window?",
+  "studentAdded": "Added student #{{id}} to the course.",
+  "cancelAdd": "Cancel",
   "breadcrumb": {
     "study": "Learning",
     "current": "My courses"

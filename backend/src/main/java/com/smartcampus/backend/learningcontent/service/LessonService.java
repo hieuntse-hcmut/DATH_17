@@ -108,11 +108,16 @@ public class LessonService {
             );
         }
 
-        lesson.update(
-                request.title().trim(),
-                request.orderIndex(),
-                validTotalLength(request.contentType(), request.totalLength())
-        );
+        Integer length = lesson.getTotalLength();
+        if (request.contentType() != null) {
+            Integer supplied = validTotalLength(request.contentType(), request.totalLength());
+            if (supplied != null || "TEXT".equalsIgnoreCase(request.contentType().trim())) {
+                length = supplied;
+            }
+        } else if (request.totalLength() != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Specify VIDEO or PDF when setting totalLength");
+        }
+        lesson.update(request.title().trim(), request.orderIndex(), length);
 
         return toResponse(lesson);
     }
@@ -131,6 +136,7 @@ public class LessonService {
         requireChapter(courseId, chapterId);
         Lesson lesson = requireLesson(chapterId, lessonId);
 
+        courseAccessService.requireNoLearningHistory(chapterId, lessonId);
         lessonRepository.delete(lesson);
     }
 
@@ -174,10 +180,13 @@ public class LessonService {
 
     /** totalLength chỉ có nghĩa với VIDEO/PDF; gửi kèm bài TEXT là sai dữ liệu (400). */
     static Integer validTotalLength(String contentType, Integer totalLength) {
+        String type = contentType.trim().toUpperCase(Locale.ROOT);
+        if (!MEASURABLE_TYPES.contains(type) && !"TEXT".equals(type)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expected TEXT, VIDEO or PDF");
+        }
         if (totalLength == null) {
             return null;
         }
-        String type = contentType.trim().toUpperCase(Locale.ROOT);
         if (!MEASURABLE_TYPES.contains(type)) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,

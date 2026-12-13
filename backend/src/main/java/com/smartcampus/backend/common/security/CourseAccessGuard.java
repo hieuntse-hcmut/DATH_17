@@ -64,6 +64,7 @@ public class CourseAccessGuard {
 
     /** 404 if the course does not exist, 403 if the user may not manage it. */
     public void requireCourseManager(UserAccount user, Long courseId) {
+        if (!user.isActive()) throw ApiException.forbidden("ACCOUNT_INACTIVE", "Account is inactive");
         if (!courseExists(courseId)) {
             throw ApiException.notFound("COURSE_NOT_FOUND", "Course " + courseId + " does not exist");
         }

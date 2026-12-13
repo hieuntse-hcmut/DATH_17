@@ -10,7 +10,7 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 
 import { useMe } from "~/services/me.query";
-import { useToast } from "~/components/Toast";
+import { useToast } from "~/components/Toast/context";
 import { getErrorMessage } from "~/utils/getErrorMessage";
 
 import { useGetUsers, useUpdateUserRole } from "./services/userList.query";
@@ -271,7 +271,7 @@ export default function UserList() {
       />
 
       {/* Modal: Change Role */}
-      <ChangeRoleModal
+      <ChangeRoleModal key={selectedUserForRole?.id}
         user={selectedUserForRole}
         isOpen={isChangeRoleOpen}
         onClose={handleCloseChangeRole}

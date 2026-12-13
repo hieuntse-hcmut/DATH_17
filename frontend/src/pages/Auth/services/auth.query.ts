@@ -16,10 +16,7 @@ export const useLogin = () => {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: login,
-    // TODO
-    onSuccess: (username) => {
-      qc.setQueryData(['me'], username)
-    },
+    onSuccess: () => qc.removeQueries({ queryKey: ['me'] }),
   })
 }
 

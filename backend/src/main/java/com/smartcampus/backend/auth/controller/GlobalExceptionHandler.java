@@ -1,5 +1,6 @@
 package com.smartcampus.backend.auth.controller;
 
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.AuthenticationException;
@@ -25,8 +26,8 @@ public class GlobalExceptionHandler {
                 .body(Map.of("message", "Tên đăng nhập hoặc mật khẩu không chính xác"));
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, String>> validation(MethodArgumentNotValidException ex) {
+    @ExceptionHandler({MethodArgumentNotValidException.class, ConstraintViolationException.class})
+    public ResponseEntity<Map<String, String>> validation(Exception ex) {
         return ResponseEntity.badRequest().body(Map.of("message", "Dữ liệu đầu vào không hợp lệ"));
     }
 
@@ -34,6 +35,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> status(ResponseStatusException ex) {
         return ResponseEntity.status(ex.getStatusCode())
                 .body(Map.of("message", ex.getReason() == null ? "Yêu cầu không hợp lệ" : ex.getReason()));
+    }
+
+    @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, String>> concurrentUpdate() {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of("message", "Dữ liệu đã thay đổi. Hãy tải lại trang."));
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

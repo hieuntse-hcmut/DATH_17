@@ -28,14 +28,7 @@ export const ChangeRoleModal: React.FC<ChangeRoleModalProps> = ({
   isSubmitting,
 }) => {
   const { t } = useTranslation("userList");
-  const [selectedRole, setSelectedRole] = useState<UserRole | null>(null);
-
-  // Sync state when modal opens
-  React.useEffect(() => {
-    if (user) {
-      setSelectedRole(user.role);
-    }
-  }, [user]);
+  const [selectedRole, setSelectedRole] = useState<UserRole | null>(user?.role ?? null);
 
   if (!isOpen || !user) return null;
 

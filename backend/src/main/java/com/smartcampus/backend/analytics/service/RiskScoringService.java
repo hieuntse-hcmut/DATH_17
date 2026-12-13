@@ -45,13 +45,17 @@ public class RiskScoringService {
         int count = 0;
         for (Long student : students) {
             Integer days = jdbc.queryForObject("""
-                    SELECT CASE WHEN COUNT(DISTINCT DATE(a.created_at)) >= 2
-                                THEN DATEDIFF(CURRENT_TIMESTAMP, MAX(a.created_at)) END
-                    FROM learning_activities a JOIN lessons l ON l.id = a.lesson_id
-                    JOIN chapters c ON c.id = l.chapter_id
-                    WHERE a.student_id = ? AND c.course_id = ?
-
-                    """, Integer.class, student, courseId);
+                    SELECT CASE WHEN COUNT(DISTINCT activity_date) >= 2
+                                THEN GREATEST(0, DATEDIFF(CURRENT_DATE, MAX(activity_date))) END
+                    FROM (
+                        SELECT DATE(a.created_at) AS activity_date
+                        FROM learning_activities a JOIN lessons l ON l.id = a.lesson_id
+                        JOIN chapters c ON c.id = l.chapter_id
+                        WHERE a.student_id = ? AND c.course_id = ?
+                        UNION ALL
+                        SELECT activity_date FROM quiz_activity_days WHERE student_id = ? AND course_id = ?
+                    ) activity
+                    """, Integer.class, student, courseId, student, courseId);
             if (days == null) {
                 continue;
             }

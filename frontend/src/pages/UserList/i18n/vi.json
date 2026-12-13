@@ -1,4 +1,6 @@
 {
+  "activate": "Kích hoạt",
+  "deactivate": "Vô hiệu hóa",
   "breadcrumb": {
     "home": "Trang chủ",
     "admin": "Quản trị",

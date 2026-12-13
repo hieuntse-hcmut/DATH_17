@@ -66,9 +66,7 @@ export const getYouTubeDuration = async (
     document.body.appendChild(host)
 
     let done = false
-    let player: YTPlayer | undefined
     let poll: number | undefined
-    let timer: number | undefined
 
     const finish = (value: number | null) => {
       if (done) return
@@ -80,9 +78,9 @@ export const getYouTubeDuration = async (
       resolve(value)
     }
 
-    timer = window.setTimeout(() => finish(null), timeoutMs)
+    const timer = window.setTimeout(() => finish(null), timeoutMs)
 
-    player = new window.YT!.Player(host, {
+    const player = new window.YT!.Player(host, {
       videoId,
       events: {
         onReady: (e: YTPlayerEvent) => {

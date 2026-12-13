@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -144,13 +144,8 @@ export default function AdminCourseList() {
     setSelectedCourseForDetail(null);
   };
 
-  /**
-   * Action button handler requested by user:
-   * alert("Đây là action")
-   */
-  const handleAction = (_course: ICourseResponse) => {
-    alert("Đây là action");
-  };
+  const navigate = useNavigate();
+  const handleAction = (course: ICourseResponse) => navigate("/courses/" + course.id + "/analytics");
 
   // Check access permission: only ADMIN allowed
   const isUnauthorized = me && me.role !== "ADMIN";

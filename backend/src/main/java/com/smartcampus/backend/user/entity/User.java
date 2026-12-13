@@ -31,6 +31,14 @@ public class User {
     @Column(name = "status", nullable = false, length = 30)
     private UserStatus status;
 
+    @Version
+    @Column(name = "session_version", nullable = false)
+    private long sessionVersion;
+
+    public long getSessionVersion() { return sessionVersion; }
+
+    public void setStatus(UserStatus status) { this.status = status; }
+
     @Column(name = "created_at", nullable = false,
             insertable = false, updatable = false)
     private LocalDateTime createdAt;

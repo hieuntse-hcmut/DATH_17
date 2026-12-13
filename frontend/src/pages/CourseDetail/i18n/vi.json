@@ -70,6 +70,8 @@
         "deleted": "Đã xóa chương"
     },
     "lesson": {
+    "pages": "Số trang PDF",
+    "seconds": "Thời lượng video (giây)",
     "addButton": "Thêm bài học",
     "addTitle": "Thêm bài học mới",
     "editTitle": "Sửa bài học",

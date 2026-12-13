@@ -1,3 +1,4 @@
+import { useQuizSession } from "../services/useQuizSession";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Link,
@@ -45,11 +46,7 @@ import SubmitDialog from "./SubmitDialog";
 import { useMe } from "~/services/me.query";
 
 const toLocalInput = (iso: string | null | undefined) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return iso?.slice(0, 16) ?? "";
 };
 
 /* ---------------------------------------------------------- tạo câu hỏi nháp */
@@ -277,7 +274,17 @@ interface RunnerProps {
 interface SavedState {
   current?: number;
   answers?: AnswerMap;
+  pending?: boolean;
   flags?: number[];
+}
+
+function changedAnswers(current: AnswerMap, saved: AnswerMap): AnswerMap {
+  const changes: AnswerMap = {};
+  for (const [key, value] of Object.entries(current)) {
+    const id = Number(key);
+    if (JSON.stringify(value) !== JSON.stringify(saved[id])) changes[id] = value;
+  }
+  return changes;
 }
 
 function QuizRunner({
@@ -303,7 +310,7 @@ function QuizRunner({
       ? [...data.quiz.questions].sort((a, b) => a.orderIndex - b.orderIndex)
       : [...data.quiz.questions];
     return editMode && list.length === 0
-      ? [makeDraftItem(courseId, nextDraftId())]
+      ? [makeDraftItem(courseId, -1)]
       : list;
   };
 
@@ -312,9 +319,11 @@ function QuizRunner({
   );
 
   // Server trả dữ liệu mới (sau khi lưu/xóa + invalidate) thì đồng bộ lại
-  useEffect(() => {
+  const [sourceQuestions, setSourceQuestions] = useState(data.quiz.questions);
+  if (editMode && data.quiz.questions !== sourceQuestions) {
+    setSourceQuestions(data.quiz.questions);
     setItems(buildItems(data, editMode, courseId));
-  }, [data, editMode, courseId]);
+  }
 
   const total = items.length;
 
@@ -322,7 +331,7 @@ function QuizRunner({
     setItems((list) => list.map((it, i) => (i === idx ? newItem : it)));
   }, []);
 
-  // Recover from the browser snapshot first; on another device use server drafts.
+  // Only unsent changes should override newer drafts from another device.
   const saved = useMemo<SavedState | null>(() => {
     try {
       const raw = localStorage.getItem(storeKey);
@@ -348,7 +357,7 @@ function QuizRunner({
     Math.min(saved?.current ?? 0, Math.max(total - 1, 0)),
   );
   const [answers, setAnswers] = useState<AnswerMap>(
-    () => saved?.answers ?? serverAnswers,
+    () => saved?.pending && saved.answers ? { ...serverAnswers, ...saved.answers } : serverAnswers,
   );
   const [flags, setFlags] = useState<Set<number>>(
     () => new Set(saved?.flags ?? []),
@@ -359,6 +368,7 @@ function QuizRunner({
   // const [submitError, setSubmitError] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<AttemptResult | null>(null);
+  useQuizSession(!editMode && !result);
   const [fsOk, setFsOk] = useState(
     () => editMode || !fsSupported() || !!document.fullscreenElement,
   );
@@ -368,6 +378,8 @@ function QuizRunner({
     quizId,
   );
   const { mutateAsync: saveAnswersAsync } = useSaveAnswers(courseId, quizId);
+  const [synced, setSynced] = useState<AnswerMap>(serverAnswers);
+  const acknowledged = useRef(serverAnswers);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState<string | null>(null);
@@ -375,7 +387,14 @@ function QuizRunner({
 
   // Serialize writes: a slower previous autosave must never overwrite a newer answer.
   const persistAnswers = useCallback((snapshot: AnswerMap): Promise<void> => {
-    const save = () => saveAnswersAsync({ attemptId: data.attemptId, answers: snapshot });
+    const save = async () => {
+      const changes = changedAnswers(snapshot, acknowledged.current);
+      if (Object.keys(changes).length) {
+        await saveAnswersAsync({ attemptId: data.attemptId, answers: changes });
+      }
+      acknowledged.current = snapshot;
+      setSynced(snapshot);
+    };
     const next = saveQueue.current.catch(() => {}).then(save);
     saveQueue.current = next;
     return next;
@@ -397,7 +416,7 @@ function QuizRunner({
     }
   };
   const answersRef = useRef(answers);
-  answersRef.current = answers;
+  useEffect(() => { answersRef.current = answers; }, [answers]);
   const submittingRef = useRef(false);
 
   const statuses: QuestionStatus[] = items.map((it) =>
@@ -423,7 +442,7 @@ function QuizRunner({
       const finalAnswers = { ...answersRef.current };
       void saveQueue.current.catch(() => {}).then(() => {
         submitMutate(
-          { attemptId: data.attemptId, answers: finalAnswers },
+          { attemptId: data.attemptId, answers: changedAnswers(finalAnswers, acknowledged.current) },
           {
             onSuccess: (res) => {
               try {
@@ -453,15 +472,15 @@ function QuizRunner({
     try {
       localStorage.setItem(
         storeKey,
-        JSON.stringify({ current, answers, flags: [...flags] }),
+        JSON.stringify({ current, answers: changedAnswers(answers, synced), flags: [...flags], pending: synced !== answers }),
       );
     } catch {
       /* bỏ qua */
     }
-  }, [storeKey, result, current, answers, flags, editMode]);
+  }, [storeKey, result, current, answers, flags, editMode, synced]);
   // Tự động lưu lên máy chủ sau 1 giây kể từ lần chọn cuối
   useEffect(() => {
-    if (result || editMode) return;
+    if (result || editMode || synced === answers) return;
     const id = window.setTimeout(() => {
       if (submittingRef.current) return;
       void persistAnswers(answers).catch(() => {
@@ -469,7 +488,7 @@ function QuizRunner({
       });
     }, 1000);
     return () => window.clearTimeout(id);
-  }, [answers, result, data.attemptId, persistAnswers, editMode]);
+  }, [answers, result, data.attemptId, persistAnswers, editMode, synced]);
 
   // Leaving the page is allowed; the same attempt is resumed on the next visit.
   // The local snapshot protects changes not yet received by the server.
@@ -480,7 +499,7 @@ function QuizRunner({
     const onChange = () => setFsOk(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
-  }, [result]);
+  }, [result, editMode]);
 
   const jump = (i: number) => {
     setCurrent(i);
@@ -788,7 +807,7 @@ function QuizRunner({
                 />
               </label>
               <label className="grid gap-1 text-sm text-fg">
-                {t("edit.startTime", "Bắt đầu")}
+                {t("edit.startTime", "Bắt đầu")} (UTC+7)
                 <input
                   type="datetime-local"
                   value={startTime}
@@ -797,7 +816,7 @@ function QuizRunner({
                 />
               </label>
               <label className="grid gap-1 text-sm text-fg">
-                {t("edit.endTime", "Kết thúc")}
+                {t("edit.endTime", "Kết thúc")} (UTC+7)
                 <input
                   type="datetime-local"
                   value={endTime}

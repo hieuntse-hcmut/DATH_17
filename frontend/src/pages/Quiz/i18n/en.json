@@ -1,4 +1,7 @@
 {
+  "delete": "Delete draft",
+  "close": "Close quiz",
+  "unpublish": "Unpublish",
   "list": {
     "title": "Quizzes",
     "subtitle": "Quizzes for this course",

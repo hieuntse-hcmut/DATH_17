@@ -30,11 +30,34 @@ public class JwtService {
 
     public String generateToken(CustomUserDetails userDetails) {
 
+        return issue(userDetails, System.currentTimeMillis());
+    }
+
+    // Renewal needs a still-valid token. Never extend the original session beyond eight hours.
+    public String renew(String token, CustomUserDetails user) {
+        try {
+            Claims claims = extractClaims(token);
+            Long start = claims.get("sessionStart", Long.class);
+            if (start != null && isTokenValid(token, user)
+                    && System.currentTimeMillis() < start + MAX_SESSION_MS) {
+                return issue(user, start);
+            }
+        } catch (JwtException | IllegalArgumentException ignored) {
+            // The token may have expired after authentication.
+        }
+        throw new org.springframework.security.authentication.BadCredentialsException("Session expired");
+    }
+
+    private static final long MAX_SESSION_MS = java.time.Duration.ofHours(8).toMillis();
+
+    private String issue(CustomUserDetails userDetails, long start) {
         Date now = new Date();
-        Date expiration = new Date(now.getTime() + expirationMs);
+        Date expiration = new Date(Math.min(now.getTime() + expirationMs, start + MAX_SESSION_MS));
 
         return Jwts.builder()
                 .subject(userDetails.getUsername())
+                .claim("sessionStart", start)
+                .claim("version", userDetails.getSessionVersion())
                 .issuedAt(now)
                 .expiration(expiration)
                 .signWith(signingKey, Jwts.SIG.HS256)
@@ -54,6 +77,7 @@ public class JwtService {
 
             return claims.getSubject().equals(userDetails.getUsername())
                     && claims.getExpiration().after(new Date())
+                    && Long.valueOf(userDetails.getSessionVersion()).equals(claims.get("version", Long.class))
                     && userDetails.isEnabled();
 
         } catch (JwtException | IllegalArgumentException ex) {

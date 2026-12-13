@@ -2,17 +2,17 @@
 
 ## 1. Overview
 - Module Description: Manages the relationship between Students and the courses in which they participate.
-- Scope: Covers student self-enrollment, enrollment by an authorized Lecturer or Administrator, course rosters, a Student's enrolled-course list, and withdrawal or removal from a course. Course creation and publication belong to Course Management; lesson access belongs to Course Content; progress, assessments, and risk calculations belong to their respective modules. Enrollment supplies their course-participation context.
+- Scope: Covers enrollment by an authorized Lecturer or Administrator, course rosters, a Student's enrolled-course list, and withdrawal or removal from a course. Course creation and publication belong to Course Management; lesson access belongs to Course Content; progress, assessments, and risk calculations belong to their respective modules. Enrollment supplies their course-participation context.
 - Dependency: Course Management owns three distinct attributes used here: course publication state, the enrollment window (whether the course accepts new enrollments), and content availability. Course Content applies content availability when serving published materials. Enrollment decisions use course publication state and the enrollment window; an enrollment alone does not make content available.
 
 ## 2. Actors
-- Student: Enrolls in available courses, views their course participation, and withdraws when allowed.
+- Student: Requests enrollment from staff, views their course participation, and withdraws when allowed.
 - Lecturer: Views and manages enrollment in courses to which they are assigned.
 - Administrator: Manages enrollment and course participation across the platform.
 
 ## 3. Functional Requirements
-### FR-ENROLL-001 - Enroll in Available Course
-- Description: The system must allow an authenticated Student to enroll when the course publication state is published and the enrollment window accepts new enrollments. Successful enrollment must create or reactivate an ACTIVE Student-Course relationship.
+### FR-ENROLL-001 - Restrict Enrollment to Staff
+- Only an assigned Lecturer, course creator with the Lecturer role, or Administrator may create or reactivate an enrollment. Students may view their own courses and withdraw.
 - Priority: Must-have
 
 ### FR-ENROLL-002 - Enroll Student by Authorized Staff
@@ -48,35 +48,15 @@ An Enrollment has exactly three statuses: `ACTIVE` (current participation), `WIT
 | --- | --- | --- | --- |
 | ACTIVE | WITHDRAWN | Student (own enrollment) | Course policy permits withdrawal |
 | ACTIVE | REMOVED | Assigned Lecturer, Administrator | Actor authorized for the course |
-| WITHDRAWN | ACTIVE | Student, Assigned Lecturer, Administrator | Course permits enrollment |
+| WITHDRAWN | ACTIVE | Assigned Lecturer, Administrator | Course permits enrollment |
 | REMOVED | ACTIVE | Assigned Lecturer, Administrator only | Reinstatement decision |
 
 No other transition is valid. A newly created Enrollment starts as `ACTIVE`; its first history entry has an empty previous-status field, which is not another status. For `WITHDRAWN` to `ACTIVE`, the audited Administrator override in UC-ENROLL-002/A3 is the sole exception to the enrollment-window condition above, not a new transition.
 
 ## 4. Use Cases
-### UC-ENROLL-001 - Student Enrolls in a Course
-- Related Requirements: FR-ENROLL-001, FR-ENROLL-003, FR-ENROLL-007
-- Primary Actor: Student
-- Preconditions:
-    * The Student is authenticated with an active account.
-    * The target course exists, its course publication state is published, and its enrollment window accepts new enrollments.
-- Trigger: The Student selects Enroll on the course page.
-- Main Flow:
-    1. The system identifies the Student and target course.
-    2. The system checks the course publication state, enrollment window, and whether an ACTIVE enrollment already exists.
-    3. The Student confirms enrollment.
-    4. The system creates an ACTIVE Enrollment or conditionally changes the existing WITHDRAWN Enrollment to ACTIVE, then appends the status history entry.
-    5. The system confirms enrollment and adds the course to the Student's enrolled-course list.
-- Alternative Flows:
-    * A1 - Previously WITHDRAWN: The system reactivates the existing record when the enrollment window accepts new enrollments.
-    * A2 - Cancel Enrollment: The Student cancels before confirmation; no enrollment changes.
-- Exception Flows:
-    * E1 - Enrollment Window Closed or Course Unpublished: The system rejects the request and identifies the applicable enrollment restriction.
-    * E2 - Already Enrolled: The system retains the existing ACTIVE enrollment and informs the Student, including when another concurrent request succeeded first.
-    * E3 - Account Inactive: The system denies the request.
-    * E4 - Previously REMOVED: The system denies self-enrollment until an authorized Lecturer or Administrator reinstates the Student.
-- Postconditions:
-    * On success, exactly one ACTIVE Enrollment exists for the Student and Course. Course content access still depends on content availability.
+### UC-ENROLL-001 - Student Requests Enrollment
+- The student contacts an assigned lecturer or administrator. The staff member uses UC-ENROLL-002.
+- Direct requests to the legacy self-enrollment endpoint return 403 for authenticated callers. They never change enrollment records or history.
 
 ### UC-ENROLL-002 - Lecturer or Administrator Enrolls a Student
 - Related Requirements: FR-ENROLL-002, FR-ENROLL-003, FR-ENROLL-007, FR-ACCESS-010
@@ -188,7 +168,7 @@ No other transition is valid. A newly created Enrollment starts as `ACTIVE`; its
 - Description: A persistence-layer uniqueness constraint must permit at most one Enrollment record per (Student, Course) pair, regardless of status. Re-enrollment must conditionally update that record to ACTIVE rather than use check-then-insert. Concurrent requests must resolve to exactly one ACTIVE enrollment; losing requests follow the already-enrolled exception flow.
 
 ### BR-ENROLL-002 - Enrollment Eligibility
-- Description: Self-enrollment requires an active Student account, a course publication state set to published, and an enrollment window accepting new enrollments. Normal staff enrollment requires an active Student account, an enrollment window accepting new enrollments, and an authorized Administrator or assigned Lecturer. Only an Administrator may override a closed enrollment window through a separately confirmed action with a mandatory reason recorded with the acting Administrator and timestamp in Enrollment Status History and the administrative audit log. The override creates or reactivates enrollment only; it does not change course publication state, content availability, or their access rules.
+- Description: Students cannot enroll or reinstate themselves. Normal staff enrollment requires an active Student account, an enrollment window accepting new enrollments, and an authorized Administrator or assigned Lecturer. Only an Administrator may override a closed enrollment window through a separately confirmed action with a mandatory reason recorded with the acting Administrator and timestamp in Enrollment Status History and the administrative audit log. The override creates or reactivates enrollment only; it does not change course publication state, content availability, or their access rules.
 
 ### BR-ENROLL-003 - Enrollment-Based Content Access
 - Description: An ACTIVE enrollment is required for enrollment-based access to course content. Course publication state determines whether the course is published. The enrollment window determines whether new enrollment is accepted, without itself changing an existing Student's content access. Content availability independently determines whether published materials can be opened. A transition to WITHDRAWN or REMOVED revokes enrollment-based access immediately.
@@ -200,7 +180,7 @@ No other transition is valid. A newly created Enrollment starts as `ACTIVE`; its
 - Description: The Enrollment record holds Student, Course, current status, initial enrollment date, and latest status-change date as fast-path fields. Initial creation and every transition append an Enrollment Status History entry containing the enrollment reference, previous status, new status, change timestamp, acting user, and optional reason; previous status is empty only for initial creation. These entries are append-only and are never modified or deleted by withdrawal, removal, or re-enrollment. Learning Analytics must derive periods of non-participation from this history rather than current status alone. Existing progress and assessment results remain available for authorized historical reporting. Course completion belongs to Learning Progress and does not change Enrollment status.
 
 ### BR-ENROLL-006 - Re-enrollment
-- Description: A WITHDRAWN Enrollment may return to ACTIVE while the enrollment window accepts new enrollments, except for an audited Administrator override under UC-ENROLL-002/A3. A REMOVED Enrollment may return to ACTIVE only by a reinstatement decision from an assigned Lecturer or Administrator; a closed enrollment window additionally requires the Administrator override. Reactivation must reuse the single Enrollment record and preserve its status history and existing learning history.
+- Description: Only an assigned Lecturer or Administrator may reactivate a WITHDRAWN Enrollment while the enrollment window accepts new enrollments, except for an audited Administrator override under UC-ENROLL-002/A3. A REMOVED Enrollment may return to ACTIVE only by a reinstatement decision from an assigned Lecturer or Administrator; a closed enrollment window additionally requires the Administrator override. Reactivation must reuse the single Enrollment record and preserve its status history and existing learning history.
 
 ### BR-ENROLL-007 - Account Status and Enrollment Independence
 - Description: Deactivating a user account must not change any enrollment status; account lifecycle is system-scoped while enrollment lifecycle is course-scoped. BR-ACCESS-002 already denies access for inactive accounts without an enrollment transition. The roster must display the Student's account status as a derived indicator alongside enrollment status so an assigned Lecturer can identify an ACTIVE enrollee who cannot sign in. Learning Analytics must exclude periods of account deactivation when computing inactivity and engagement indicators to avoid a false at-risk signal.

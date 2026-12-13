@@ -17,6 +17,8 @@ public class CustomUserDetails implements UserDetails {
         this.user = user;
     }
 
+    public long getSessionVersion() { return user.getSessionVersion(); }
+
     public Long getId() {
         return user.getId();
     }

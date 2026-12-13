@@ -38,8 +38,10 @@ export default function VideoPlayer({
   const startAtRef = useRef(startAt)
   const onProgressRef = useRef(onProgress)
   const onDoneRef = useRef(onDone)
-  onProgressRef.current = onProgress
-  onDoneRef.current = onDone
+  useEffect(() => {
+    onProgressRef.current = onProgress
+    onDoneRef.current = onDone
+  }, [onProgress, onDone])
 
   useEffect(() => {
     if (!id || !hostRef.current) return

@@ -5,6 +5,7 @@ import { accessTokenStorage } from './accessTokenStorage'
 interface ApiEnvelope<T = unknown> {
   success?: boolean
   data?: T
+  message?: string
   error_message?: string
   error_code?: string | number
 }
@@ -64,7 +65,7 @@ api.interceptors.response.use(
     if (body && typeof body === 'object' && body.success === false) {
       return Promise.reject(
         new AxiosError(
-          body.error_message || 'Request failed',
+          body.error_message || body.message || 'Request failed',
           body.error_code !== undefined ? String(body.error_code) : undefined,
           response.config,
           response.request,
@@ -83,7 +84,7 @@ api.interceptors.response.use(
       redirectToLogin()
     }
 
-    const serverMessage = error.response?.data?.error_message
+    const serverMessage = error.response?.data?.error_message || error.response?.data?.message
     if (serverMessage) error.message = serverMessage
 
     return Promise.reject(error)

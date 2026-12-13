@@ -25,11 +25,11 @@ app:
   material-storage-dir: ${MATERIAL_STORAGE_DIR:./data/materials}
   jwt:
     secret: ${JWT_SECRET}
-    expiration-ms: 3600000
+    expiration-ms: ${JWT_EXPIRATION_MS:3600000}
 
-# Swagger UI và /v3/api-docs: bật mặc định khi dev, đặt SWAGGER_ENABLED=false khi deploy.
+# Swagger UI và /v3/api-docs: đặt SWAGGER_ENABLED=true khi cần chạy ở local.
 springdoc:
   api-docs:
-    enabled: ${SWAGGER_ENABLED:true}
+    enabled: ${SWAGGER_ENABLED:false}
   swagger-ui:
-    enabled: ${SWAGGER_ENABLED:true}
+    enabled: ${SWAGGER_ENABLED:false}

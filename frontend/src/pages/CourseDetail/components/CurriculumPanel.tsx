@@ -100,7 +100,7 @@ function LessonRow({
     completed: boolean;
     showProgress?: boolean;
     onClick: () => void;
-    children?: any;
+    children?: React.ReactNode;
 }) {
     const { t } = useTranslation("courseDetail");
     const contentType = "contentType" in lesson ? lesson.contentType : undefined;
@@ -224,9 +224,12 @@ export default function CurriculumPanel({
         ? Math.round((completedCount / totalLessons) * 100)
         : 0;
 
-    useEffect(() => {
+    const selection = String(currentLessonId) + "/" + String(defaultOpenChapterId);
+    const [previousSelection, setPreviousSelection] = useState(selection);
+    if (selection !== previousSelection) {
+        setPreviousSelection(selection);
         setOpenId(defaultOpenChapterId);
-    }, [currentLessonId, defaultOpenChapterId]);
+    }
 
     // Gộp bài đã hoàn thành từ server và bài vừa bấm "đã hiểu" ở FE
     const isDone = (l: ILesson) =>

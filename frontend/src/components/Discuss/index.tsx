@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
@@ -38,7 +38,11 @@ const getInitials = (name: string) =>
     .join('')
     .toLocaleUpperCase()
 
-export default function Discuss({ courseId }: Readonly<DiscussProps>) {
+export default function Discuss(props: Readonly<DiscussProps>) {
+  return <CourseDiscussion key={props.courseId} {...props} />
+}
+
+function CourseDiscussion({ courseId }: Readonly<DiscussProps>) {
   const { t, i18n } = useTranslation('discussion')
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest')
   const [newContent, setNewContent] = useState('')
@@ -46,15 +50,6 @@ export default function Discuss({ courseId }: Readonly<DiscussProps>) {
   const [replyContent, setReplyContent] = useState('')
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editContent, setEditContent] = useState('')
-
-  // Reset trạng thái reply/edit khi chuyển sang khóa học khác
-  useEffect(() => {
-    setNewContent('')
-    setReplyToId(null)
-    setReplyContent('')
-    setEditingId(null)
-    setEditContent('')
-  }, [courseId])
 
   const discussionsQuery = useGetCourseDiscussions(courseId)
   const createComment = useCreateDiscussionComment(courseId)

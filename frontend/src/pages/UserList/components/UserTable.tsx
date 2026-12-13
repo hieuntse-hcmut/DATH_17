@@ -1,4 +1,8 @@
 import React from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { patchApi } from "~/config/axiosClient";
+import { useToast } from "~/components/Toast/context";
+import { USER_LIST_QUERY_KEY } from "../services/userList.query";
 import { useTranslation } from "react-i18next";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -43,6 +47,16 @@ export const UserTable: React.FC<UserTableProps> = ({
   onResetFilters,
 }) => {
   const { t } = useTranslation("userList");
+
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const changeStatus = useMutation({
+    mutationFn: (user: IUser) => patchApi<IUser>("/admin/users/" + user.id + "/status", {
+      status: user.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
+    }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: USER_LIST_QUERY_KEY }),
+    onError: (error) => toast.error(error.message),
+  });
 
   const getRoleConfig = (role: UserRole) => {
     switch (role) {
@@ -207,6 +221,16 @@ export const UserTable: React.FC<UserTableProps> = ({
                   {/* Actions */}
                   <td className="py-3 px-4 text-right">
                     <div className="inline-flex items-center gap-1.5">
+                      {canEditRole && (
+                        <button type="button" disabled={changeStatus.isPending}
+                          className="rounded-lg border border-border px-2 py-1 text-xs hover:bg-surface-muted"
+                          onClick={() => {
+                            const action = user.status === "ACTIVE" ? t("deactivate") : t("activate");
+                            if (window.confirm(action + " @" + user.username + "?")) changeStatus.mutate(user);
+                          }}>
+                          {user.status === "ACTIVE" ? t("deactivate") : t("activate")}
+                        </button>
+                      )}
                       {/* View details */}
                       <button
                         type="button"

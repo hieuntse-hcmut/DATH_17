@@ -1,11 +1,15 @@
 package com.smartcampus.backend.assessment;
 
+import static com.smartcampus.backend.common.security.PasswordLimits.exceedsBCryptLimit;
+
 import com.smartcampus.backend.assessment.AssessmentModels.QuizView;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import java.util.Collections;
 import java.util.ArrayList;
 import com.smartcampus.backend.assessment.AttemptModels.*;
 import com.smartcampus.backend.common.security.CourseAccess;
+import com.smartcampus.backend.common.security.FailureWindow;
+import org.springframework.transaction.annotation.Isolation;
 import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
@@ -41,9 +45,11 @@ public class AttemptService {
     private final JdbcTemplate jdbc;
     private final CourseAccess access;
     private final AssessmentService assessments;
+    private final FailureWindow failures;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
-    public AttemptService(JdbcTemplate jdbc, CourseAccess access, AssessmentService assessments) {
+    public AttemptService(JdbcTemplate jdbc, CourseAccess access, AssessmentService assessments, FailureWindow failures) {
+        this.failures = failures;
         this.jdbc = jdbc;
         this.access = access;
         this.assessments = assessments;
@@ -51,16 +57,28 @@ public class AttemptService {
 
     // ---------------------------------------------------------------- bắt đầu / tiếp tục
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AttemptStart start(Long courseId, Long quizId, String password) {
         Long studentId = requireStudent(courseId);
+        // Serialize starts for one enrollment. Concurrent students can still start in parallel.
+        if (jdbc.queryForList("""
+                SELECT id FROM enrollments WHERE course_id = ? AND student_id = ? AND status = 'ACTIVE'
+                FOR UPDATE
+                """, Long.class, courseId, studentId).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Active enrollment required");
+        }
+        jdbc.queryForList("SELECT id FROM assessments WHERE id = ? AND course_id = ? FOR SHARE",
+                Long.class, quizId, courseId);
         // Kiểm tra: đã publish, đang trong khung giờ mở; câu hỏi trả về không có đáp án đúng
         QuizView quiz = assessments.getQuizForAttempt(courseId, quizId);
         Limits limits = limits(courseId, quizId);
-        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS);
+        LocalDateTime now = QuizTime.now().truncatedTo(ChronoUnit.SECONDS);
 
         Attempt open = findOpen(quizId, studentId);
         if (open != null && timeExpired(deadline(open.startTime(), limits), now)) {
+            if (!pastGrace(deadline(open.startTime(), limits), now)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Time is up. Submission is pending");
+            }
             close(open.id(), quizId, loadDrafts(open.id())); // lượt cũ đã quá hạn: chấm theo đáp án đã lưu
             open = null;
         }
@@ -70,8 +88,14 @@ public class AttemptService {
             String hash = jdbc.queryForObject("""
                     SELECT password_hash FROM assessments WHERE id = ? AND course_id = ?
                     """, String.class, quizId, courseId);
-            if (hash != null && (password == null || !passwordEncoder.matches(password, hash))) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Incorrect quiz password");
+            if (hash != null) {
+                String key = "quiz:" + quizId + ":" + studentId;
+                if (failures.blocked(key) || password == null || exceedsBCryptLimit(password)
+                        || !passwordEncoder.matches(password, hash)) {
+                    failures.failed(key);
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Incorrect quiz password");
+                }
+                failures.clear(key);
             }
             Integer used = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM assessment_attempts WHERE assessment_id = ? AND student_id = ?",
@@ -83,6 +107,7 @@ public class AttemptService {
                     INSERT INTO assessment_attempts (assessment_id, student_id, attempt_number, start_time, status)
                     VALUES (?, ?, ?, ?, 'IN_PROGRESS')
                     """, quizId, studentId, count + 1, now);
+            recordActivity(studentId, courseId);
             open = new Attempt(id, count + 1, now);
         }
 
@@ -101,24 +126,27 @@ public class AttemptService {
 
     // ---------------------------------------------------------------- tự động lưu
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void saveAnswers(Long courseId, Long quizId, Long attemptId, SubmitRequest request) {
         Long studentId = requireStudent(courseId);
         Limits limits = limits(courseId, quizId);
         Object[] row = attemptRow(attemptId, quizId, studentId);
         if (!"IN_PROGRESS".equals(row[1]))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Attempt already submitted");
-        if (pastGrace(deadline((LocalDateTime) row[0], limits), LocalDateTime.now()))
+        if (pastGrace(deadline((LocalDateTime) row[0], limits), QuizTime.now()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Time is up");
 
         Set<Long> valid = new HashSet<>(jdbc.queryForList(
                 "SELECT question_id FROM assessment_questions WHERE assessment_id = ?", Long.class, quizId));
-        jdbc.update("DELETE FROM attempt_answers WHERE attempt_id = ?", attemptId);
         if (request == null || request.answers() == null) return;
+        if (!request.answers().isEmpty()) recordActivity(studentId, courseId);
         for (Map.Entry<Long, Object> e : request.answers().entrySet()) {
             if (!valid.contains(e.getKey())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Question does not belong to quiz");
             }
+            // Omitted questions keep their draft. An explicit null clears one answer.
+            jdbc.update("DELETE FROM attempt_answers WHERE attempt_id = ? AND question_id = ?",
+                    attemptId, e.getKey());
             if (e.getValue() == null) continue;
             Set<Long> chosen = selectedOptions(e.getValue());
             validateSelectedOptions(e.getKey(), chosen);
@@ -131,16 +159,26 @@ public class AttemptService {
 
     // ---------------------------------------------------------------- nộp bài
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AttemptResult submit(Long courseId, Long quizId, Long attemptId, SubmitRequest request) {
         Long studentId = requireStudent(courseId);
         Limits limits = limits(courseId, quizId);
         Object[] row = attemptRow(attemptId, quizId, studentId);
 
         if ("IN_PROGRESS".equals(row[1])) { // nộp lần 2 thì chỉ trả lại kết quả cũ
-            boolean late = pastGrace(deadline((LocalDateTime) row[0], limits), LocalDateTime.now());
-            Map<Long, Set<Long>> answers = late || request == null || request.answers() == null
-                    ? loadDrafts(attemptId) : normalizeAnswers(request.answers());
+            boolean late = pastGrace(deadline((LocalDateTime) row[0], limits), QuizTime.now());
+            Map<Long, Set<Long>> answers = loadDrafts(attemptId);
+            if (!late) {
+                if (request != null && request.answers() != null) answers.putAll(normalizeAnswers(request.answers()));
+                recordActivity(studentId, courseId);
+            }
+            if (!answers.isEmpty()) {
+                List<Long> valid = jdbc.queryForList(
+                        "SELECT question_id FROM assessment_questions WHERE assessment_id = ?", Long.class, quizId);
+                if (!valid.containsAll(answers.keySet())) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Question does not belong to quiz");
+                }
+            }
             try {
                 close(attemptId, quizId, answers);
             } catch (RuntimeException e) {
@@ -153,27 +191,27 @@ public class AttemptService {
 
     // ---------------------------------------------------------------- lịch sử
 
-    @Transactional
+    // Grade abandoned attempts independently of read requests and preserve the submission grace period.
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelayString = "${quiz.grading-delay-ms:30000}",
+            initialDelayString = "${quiz.grading-delay-ms:30000}")
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void gradeExpired() {
+        List<long[]> rows = jdbc.query("""
+                SELECT t.id, t.assessment_id FROM assessment_attempts t
+                JOIN assessments a ON a.id = t.assessment_id
+                WHERE t.status = 'IN_PROGRESS' AND (a.end_time < ?
+                  OR TIMESTAMPADD(MINUTE, a.duration_minutes, t.start_time) < ?)
+                ORDER BY t.id LIMIT 100 FOR UPDATE SKIP LOCKED
+                """, (rs, i) -> new long[]{rs.getLong(1), rs.getLong(2)},
+                QuizTime.now().minusSeconds(GRACE_SECONDS), QuizTime.now().minusSeconds(GRACE_SECONDS));
+        for (long[] row : rows) close(row[0], row[1], loadDrafts(row[0]));
+    }
+
+    @Transactional(readOnly = true)
     public List<AttemptSummary> mine(Long courseId) {
         access.requireParticipant(courseId);
         if (!access.hasRole("STUDENT")) return List.of();
         Long studentId = access.userId();
-        LocalDateTime now = LocalDateTime.now();
-
-        // Lượt bỏ dở đã quá hạn: đóng và chấm theo đáp án đã lưu
-        List<Object[]> open = jdbc.query("""
-                SELECT a.id, a.assessment_id, a.start_time, s.duration_minutes, s.end_time
-                FROM assessment_attempts a JOIN assessments s ON s.id = a.assessment_id
-                WHERE s.course_id = ? AND a.student_id = ? AND a.status = 'IN_PROGRESS'
-                """, (rs, i) -> new Object[]{rs.getLong(1), rs.getLong(2),
-                rs.getTimestamp(3).toLocalDateTime(), rs.getObject(4),
-                rs.getTimestamp(5) == null ? null : rs.getTimestamp(5).toLocalDateTime()}, courseId, studentId);
-        for (Object[] r : open) {
-            Limits lim = new Limits((Integer) r[3], (LocalDateTime) r[4]);
-            if (timeExpired(deadline((LocalDateTime) r[2], lim), now))
-                close((Long) r[0], (Long) r[1], loadDrafts((Long) r[0]));
-        }
-
         return jdbc.query("""
                 SELECT a.id, a.assessment_id, a.attempt_number, a.status, a.score, a.start_time, a.submit_time,
                        (SELECT COALESCE(SUM(aq.points), 0) FROM assessment_questions aq
@@ -183,12 +221,20 @@ public class AttemptService {
                 ORDER BY a.assessment_id, a.attempt_number
                 """, (rs, i) -> new AttemptSummary(rs.getLong("id"), rs.getLong("assessment_id"),
                 rs.getInt("attempt_number"), rs.getString("status"), rs.getBigDecimal("score"),
-                rs.getBigDecimal("total_points"), rs.getTimestamp("start_time").toLocalDateTime(),
-                rs.getTimestamp("submit_time") == null ? null : rs.getTimestamp("submit_time").toLocalDateTime()),
+                rs.getBigDecimal("total_points"), rs.getObject("start_time", LocalDateTime.class),
+                rs.getObject("submit_time", LocalDateTime.class)),
                 courseId, studentId);
     }
 
     // ---------------------------------------------------------------- chấm điểm
+
+    private void recordActivity(Long studentId, Long courseId) {
+        jdbc.update("""
+                INSERT INTO quiz_activity_days(student_id, course_id, activity_date)
+                VALUES (?, ?, CURRENT_DATE)
+                ON DUPLICATE KEY UPDATE activity_date = CURRENT_DATE
+                """, studentId, courseId);
+    }
 
     private void close(Long attemptId, Long quizId, Map<Long, Set<Long>> answers) {
         List<QuestionRow> questions = jdbc.query("""
@@ -215,7 +261,7 @@ public class AttemptService {
                     """, attemptId, q.id(), answer.isEmpty() ? null : toJson(answer), correct, score);
         }
         jdbc.update("UPDATE assessment_attempts SET submit_time = ?, score = ?, status = 'GRADED' WHERE id = ?",
-                LocalDateTime.now(), earned, attemptId);
+                QuizTime.now(), earned, attemptId);
     }
 
     // ---------------------------------------------------------------- đáp án nháp
@@ -356,8 +402,8 @@ public class AttemptService {
     private Object[] attemptRow(Long attemptId, Long quizId, Long studentId) {
         List<Object[]> rows = jdbc.query("""
                 SELECT start_time, status FROM assessment_attempts
-                WHERE id = ? AND assessment_id = ? AND student_id = ?
-                """, (rs, i) -> new Object[]{rs.getTimestamp("start_time").toLocalDateTime(),
+                WHERE id = ? AND assessment_id = ? AND student_id = ? FOR UPDATE
+                """, (rs, i) -> new Object[]{rs.getObject("start_time", LocalDateTime.class),
                 rs.getString("status")}, attemptId, quizId, studentId);
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Attempt not found");
         return rows.get(0);
@@ -367,7 +413,7 @@ public class AttemptService {
         List<Limits> rows = jdbc.query(
                 "SELECT duration_minutes, end_time FROM assessments WHERE id = ? AND course_id = ?",
                 (rs, i) -> new Limits((Integer) rs.getObject("duration_minutes"),
-                        rs.getTimestamp("end_time") == null ? null : rs.getTimestamp("end_time").toLocalDateTime()),
+                        rs.getObject("end_time", LocalDateTime.class)),
                 quizId, courseId);
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Quiz not found");
         return rows.get(0);
@@ -377,9 +423,9 @@ public class AttemptService {
         List<Attempt> rows = jdbc.query("""
                 SELECT id, attempt_number, start_time FROM assessment_attempts
                 WHERE assessment_id = ? AND student_id = ? AND status = 'IN_PROGRESS'
-                ORDER BY attempt_number DESC LIMIT 1
+                ORDER BY attempt_number DESC LIMIT 1 FOR UPDATE
                 """, (rs, i) -> new Attempt(rs.getLong("id"), rs.getInt("attempt_number"),
-                rs.getTimestamp("start_time").toLocalDateTime()), quizId, studentId);
+                rs.getObject("start_time", LocalDateTime.class)), quizId, studentId);
         return rows.isEmpty() ? null : rows.get(0);
     }
 

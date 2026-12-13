@@ -43,12 +43,14 @@ public class CourseService {
         this.access = access;
     }
 
-    /** Students only see the PUBLISHED catalog; lecturers and admins see every course. */
+    /** Lecturers also see unpublished courses they teach. Admins see the full catalog. */
     @Transactional(readOnly = true)
     public List<CourseResponse> findAll() {
         List<Course> courses = access.hasRole("STUDENT")
                 ? repository.findByPublicationState(PublicationState.PUBLISHED, BY_ID)
-                : repository.findAll(BY_ID);
+                : access.hasRole("LECTURER")
+                    ? repository.findVisibleToLecturer(access.userId())
+                    : repository.findAll(BY_ID);
         return courses.stream().map(CourseResponse::from).toList();
     }
 
@@ -56,7 +58,8 @@ public class CourseService {
     @Transactional(readOnly = true)
     public CourseResponse findById(Long id) {
         Course course = requireCourse(id);
-        if (access.hasRole("STUDENT") && course.getPublicationState() != PublicationState.PUBLISHED) {
+        if (course.getPublicationState() != PublicationState.PUBLISHED
+                && (access.hasRole("STUDENT") || (access.hasRole("LECTURER") && !access.isStaff(id)))) {
             throw new CourseNotFoundException(id);
         }
         return CourseResponse.from(course);
@@ -118,7 +121,7 @@ public class CourseService {
                             ? 0.0
                             : Math.min(
                             100.0,
-                            completeLesson * 100.0 / totalLesson
+                            Math.round(completeLesson * 1000.0 / totalLesson) / 10.0
                     );
 
                     return new MyCourseResponse(
@@ -135,7 +138,7 @@ public class CourseService {
 
     private List<MyCourseResponse> getLecturerCourses(Long lecturerId) {
 
-        List<Course> courses = repository.findByCreatedBy(lecturerId);
+        List<Course> courses = repository.findManagedBy(lecturerId);
 
         String instructorName = userRepository.findById(lecturerId)
                 .map(User::getFullName)

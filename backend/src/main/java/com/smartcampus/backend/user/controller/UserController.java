@@ -34,6 +34,15 @@ public class UserController {
         );
     }
 
+    public record StatusChange(@jakarta.validation.constraints.NotNull
+                               com.smartcampus.backend.user.entity.UserStatus status) {}
+
+    @PatchMapping("/{id}/status")
+    public UserResponse updateStatus(@PathVariable Long id, @Valid @RequestBody StatusChange request,
+                                     @AuthenticationPrincipal CustomUserDetails actor) {
+        return userService.updateStatus(id, request.status(), actor.getId());
+    }
+
     @PatchMapping("/{id}/role")
     public ResponseEntity<UserResponse> updateRole(
             @PathVariable Long id,
