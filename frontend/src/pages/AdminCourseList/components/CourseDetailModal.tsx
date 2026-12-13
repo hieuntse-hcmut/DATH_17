@@ -45,11 +45,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
   if (!isOpen || !course) return null;
 
   const handleAction = () => {
-    if (onAction) {
-      onAction(course);
-    } else {
-      alert("Đây là action");
-    }
+    onAction?.(course);
   };
 
   const getStatusBadge = (state: PublicationState) => {
@@ -210,8 +206,7 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
             onClick={handleAction}
             className="flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-on-primary hover:bg-primary-hover transition-colors cursor-pointer shadow-xs"
           >
-            {/* TODO */}
-            <span>{t("detailModal.actionBtn")}</span>
+            <span>{course.enrollmentOpen ? "Đóng đăng ký" : "Mở đăng ký"}</span>
           </button>
         </div>
       </div>

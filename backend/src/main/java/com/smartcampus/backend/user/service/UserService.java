@@ -4,6 +4,8 @@ import com.smartcampus.backend.user.dto.UserResponse;
 import com.smartcampus.backend.user.dto.UpdateRoleRequest;
 import com.smartcampus.backend.user.entity.User;
 import com.smartcampus.backend.user.entity.UserRole;
+import com.smartcampus.backend.user.entity.UserStatus;
+import com.smartcampus.backend.user.dto.UserStatisticsResponse;
 import com.smartcampus.backend.user.repository.UserRepository;
 
 import org.springframework.data.domain.Page;
@@ -27,6 +29,17 @@ public class UserService {
     public Page<UserResponse> getAllUsers(Pageable pageable) {
         return userRepository.findAll(pageable)
                 .map(UserResponse::from);
+    }
+
+    @Transactional(readOnly = true)
+    public UserStatisticsResponse getStatistics() {
+        return new UserStatisticsResponse(
+                userRepository.count(),
+                userRepository.countByStatus(UserStatus.ACTIVE),
+                userRepository.countByRole(UserRole.STUDENT),
+                userRepository.countByRole(UserRole.LECTURER),
+                userRepository.countByRole(UserRole.ADMIN)
+        );
     }
 
     @Transactional

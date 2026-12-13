@@ -10,7 +10,8 @@ import {
 } from "@fortawesome/free-solid-svg-icons";
 
 import { useMe } from "~/services/me.query";
-import { useGetCourses } from "./services/adminCourse.query";
+import { useToast } from "~/components/Toast";
+import { useGetCourses, useUpdateCourse } from "./services/adminCourse.query";
 import type {
   ICourseResponse,
   PublicationFilter,
@@ -32,6 +33,8 @@ const normalize = (str: string) =>
 export default function AdminCourseList() {
   const { t } = useTranslation("adminCourseList");
   const { data: me } = useMe();
+  const toast = useToast();
+  const updateCourse = useUpdateCourse();
 
   // Query courses from backend /api/courses
   const {
@@ -148,8 +151,22 @@ export default function AdminCourseList() {
    * Action button handler requested by user:
    * alert("Đây là action")
    */
-  const handleAction = (_course: ICourseResponse) => {
-    alert("Đây là action");
+  const handleAction = async (course: ICourseResponse) => {
+    try {
+      await updateCourse.mutateAsync({
+        courseId: course.id,
+        payload: {
+          title: course.title,
+          description: course.description,
+          publicationState: course.publicationState,
+          enrollmentOpen: !course.enrollmentOpen,
+        },
+      });
+      toast.success(course.enrollmentOpen ? "Đã đóng đăng ký khóa học." : "Đã mở đăng ký khóa học.");
+      handleCloseDetail();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Không thể cập nhật khóa học.");
+    }
   };
 
   // Check access permission: only ADMIN allowed

@@ -26,11 +26,7 @@ export const CourseTable: React.FC<CourseTableProps> = ({
   const { t } = useTranslation("adminCourseList");
 
   const handleAction = (course: ICourseResponse) => {
-    if (onAction) {
-      onAction(course);
-    } else {
-      alert("Đây là action");
-    }
+    onAction?.(course);
   };
 
   if (isLoading) {
@@ -133,15 +129,14 @@ export const CourseTable: React.FC<CourseTableProps> = ({
                         <FontAwesomeIcon icon={faEye} className="h-3.5 w-3.5" />
                       </button>
 
-                      {/* Action Button: triggers alert("Đây là action") */}
                       <button
                         type="button"
                         onClick={() => handleAction(course)}
                         className="flex h-8 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-2.5 text-xs font-semibold text-primary hover:bg-primary hover:text-on-primary transition-all cursor-pointer shadow-2xs"
-                        title={t("table.actionTooltip")}
+                        title={course.enrollmentOpen ? "Đóng đăng ký" : "Mở đăng ký"}
                       >
                         <FontAwesomeIcon icon={faPenToSquare} className="h-3 w-3" />
-                        <span>{t("table.action")}</span>
+                        <span>{course.enrollmentOpen ? "Đóng đăng ký" : "Mở đăng ký"}</span>
                       </button>
                     </div>
                   </td>

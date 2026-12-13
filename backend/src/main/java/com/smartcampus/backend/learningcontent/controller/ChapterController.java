@@ -32,7 +32,7 @@ public class ChapterController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'LECTURER')")
+    @PreAuthorize("hasRole('LECTURER')")
     @ResponseStatus(HttpStatus.CREATED)
     public ChapterResponse createChapter(
             @PathVariable Long courseId,
@@ -47,7 +47,7 @@ public class ChapterController {
     }
 
     @PutMapping("/{chapterId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'LECTURER')")
+    @PreAuthorize("hasRole('LECTURER')")
     public ChapterResponse updateChapter(
             @PathVariable Long courseId,
             @PathVariable Long chapterId,
@@ -60,7 +60,7 @@ public class ChapterController {
     }
 
     @DeleteMapping("/{chapterId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'LECTURER')")
+    @PreAuthorize("hasRole('LECTURER')")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteChapter(
             @PathVariable Long courseId,

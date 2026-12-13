@@ -3,6 +3,7 @@ package com.smartcampus.backend.user.controller;
 import com.smartcampus.backend.auth.security.CustomUserDetails;
 import com.smartcampus.backend.user.dto.UpdateRoleRequest;
 import com.smartcampus.backend.user.dto.UserResponse;
+import com.smartcampus.backend.user.dto.UserStatisticsResponse;
 import com.smartcampus.backend.user.service.UserService;
 
 import jakarta.validation.Valid;
@@ -32,6 +33,11 @@ public class UserController {
         return ResponseEntity.ok(
                 userService.getAllUsers(pageable)
         );
+    }
+
+    @GetMapping("/statistics")
+    public ResponseEntity<UserStatisticsResponse> getStatistics() {
+        return ResponseEntity.ok(userService.getStatistics());
     }
 
     @PatchMapping("/{id}/role")
