@@ -1,5 +1,5 @@
 package com.smartcampus.backend.course.entity;
 
 public enum PublicationState {
-    DRAFT, PUBLISHED, ARCHIVED
+    DRAFT, PENDING_REVIEW, PUBLISHED, ARCHIVED
 }

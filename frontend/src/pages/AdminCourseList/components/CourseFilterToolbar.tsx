@@ -98,6 +98,7 @@ export const CourseFilterToolbar: React.FC<CourseFilterToolbarProps> = ({
           <option value="ALL">{t("filters.publication.all")}</option>
           <option value="PUBLISHED">{t("filters.publication.published")}</option>
           <option value="DRAFT">{t("filters.publication.draft")}</option>
+          <option value="PENDING_REVIEW">Chờ duyệt (PENDING_REVIEW)</option>
           <option value="ARCHIVED">{t("filters.publication.archived")}</option>
         </select>
 

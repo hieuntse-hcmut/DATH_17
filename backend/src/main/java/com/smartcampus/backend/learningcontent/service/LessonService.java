@@ -108,10 +108,14 @@ public class LessonService {
             );
         }
 
+        // A partial edit from the UI must not accidentally erase the measured video/PDF length.
+        Integer totalLength = request.totalLength() == null
+                ? lesson.getTotalLength()
+                : validTotalLength(request.contentType(), request.totalLength());
         lesson.update(
                 request.title().trim(),
                 request.orderIndex(),
-                validTotalLength(request.contentType(), request.totalLength())
+                totalLength
         );
 
         return toResponse(lesson);
@@ -130,6 +134,13 @@ public class LessonService {
 
         requireChapter(courseId, chapterId);
         Lesson lesson = requireLesson(chapterId, lessonId);
+
+        if (lessonRepository.countLearningDataByLessonId(lessonId) > 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "LESSON_HAS_LEARNING_DATA: Cannot delete a lesson with learner progress or activity"
+            );
+        }
 
         lessonRepository.delete(lesson);
     }
@@ -172,12 +183,10 @@ public class LessonService {
         return lesson;
     }
 
-    /** totalLength chỉ có nghĩa với VIDEO/PDF; gửi kèm bài TEXT là sai dữ liệu (400). */
+    /** totalLength only applies to VIDEO/PDF and may be filled after media metadata is available. */
     static Integer validTotalLength(String contentType, Integer totalLength) {
-        if (totalLength == null) {
-            return null;
-        }
         String type = contentType.trim().toUpperCase(Locale.ROOT);
+        if (totalLength == null) return null;
         if (!MEASURABLE_TYPES.contains(type)) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,

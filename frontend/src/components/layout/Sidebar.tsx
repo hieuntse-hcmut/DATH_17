@@ -89,8 +89,16 @@ export default function Sidebar({ onOpenNotification, onCloseNotification }: Sid
               <span className={LABEL_CLASS}>Khóa học</span>
             </Link>
             <button type="button" onClick={() => { selectItem("thong-bao"); onOpenNotification?.() }} className={getItemClass(activeItem === "thong-bao")}>
-              <div className={`${getIconWrapperClass(activeItem === "thong-bao")} relative`}><FontAwesomeIcon icon={faBell} className="w-4 h-4" /></div>
+              <div className={`${getIconWrapperClass(activeItem === "thong-bao")} relative`}>
+                <FontAwesomeIcon icon={faBell} className="w-4 h-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white lg:hidden">{unreadLabel}</span>
+                )}
+              </div>
               <span className={`${LABEL_CLASS} flex-1 text-left`}>Thông báo</span>
+              {unreadCount > 0 && (
+                <span className="hidden lg:flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-bold leading-none text-white">{unreadLabel}</span>
+              )}
             </button>
           </>
         ) : (

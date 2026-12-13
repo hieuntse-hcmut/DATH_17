@@ -8,6 +8,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import jakarta.validation.ConstraintViolationException;
 
 import java.util.Map;
 
@@ -40,5 +42,11 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> duplicate(DataIntegrityViolationException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(Map.of("message", "Dữ liệu đã tồn tại hoặc vi phạm ràng buộc"));
+    }
+
+    /** Invalid path/query values (for example /courses/0 or /courses/abc) must not leak as 500. */
+    @ExceptionHandler({ConstraintViolationException.class, MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<Map<String, String>> invalidParameter(Exception ex) {
+        return ResponseEntity.badRequest().body(Map.of("message", "Tham số không hợp lệ"));
     }
 }

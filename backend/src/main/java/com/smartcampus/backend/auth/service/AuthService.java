@@ -21,6 +21,7 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import java.nio.charset.StandardCharsets;
 
 @Service
 public class AuthService {
@@ -81,9 +82,17 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email đã tồn tại");
         }
 
+        requireBcryptLength(request.password());
         User user = new User(username, passwordEncoder.encode(request.password()),
                 fullName, email, UserRole.STUDENT, UserStatus.ACTIVE);
         userRepository.save(user);
+    }
+
+    private static void requireBcryptLength(String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Password must not exceed 72 UTF-8 bytes");
+        }
     }
 
     @Transactional(readOnly = true)

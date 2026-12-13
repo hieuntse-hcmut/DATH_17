@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
@@ -19,6 +20,7 @@ interface CourseDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   onAction?: (course: ICourseResponse) => void;
+  onUpdate?: (course: ICourseResponse, publicationState: PublicationState, reviewNote?: string) => void;
 }
 
 const formatDate = (dateStr?: string) => {
@@ -39,13 +41,29 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
   isOpen,
   onClose,
   onAction,
+  onUpdate,
 }) => {
   const { t } = useTranslation("adminCourseList");
+  const [publicationState, setPublicationState] = useState<PublicationState>("DRAFT");
+  const [reviewNote, setReviewNote] = useState("");
+
+  useEffect(() => {
+    if (course) {
+      setPublicationState(course.publicationState);
+      setReviewNote(course.reviewNote ?? "");
+    }
+  }, [course]);
 
   if (!isOpen || !course) return null;
 
   const handleAction = () => {
     onAction?.(course);
+  };
+
+  const savePublicationState = () => {
+    if (publicationState !== course.publicationState || reviewNote.trim() !== (course.reviewNote ?? "")) {
+      onUpdate?.(course, publicationState, reviewNote.trim() || undefined);
+    }
   };
 
   const getStatusBadge = (state: PublicationState) => {
@@ -63,6 +81,12 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
           icon: faClock,
           className:
             "bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800",
+        };
+      case "PENDING_REVIEW":
+        return {
+          label: "Chờ duyệt",
+          icon: faClock,
+          className: "bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 border-violet-200 dark:border-violet-800",
         };
       case "ARCHIVED":
       default:
@@ -188,10 +212,51 @@ export const CourseDetailModal: React.FC<CourseDetailModalProps> = ({
               <span className="font-semibold text-fg">{formatDate(course.updatedAt)}</span>
             </div>
           </div>
+
+          <div className="rounded-xl border border-border bg-surface-muted/40 p-3">
+            <label htmlFor="publication-state" className="text-xs font-semibold uppercase tracking-wider text-fg-subtle">
+              Đổi trạng thái xuất bản
+            </label>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <select
+                id="publication-state"
+                value={publicationState}
+                onChange={(event) => setPublicationState(event.target.value as PublicationState)}
+                className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg"
+              >
+                <option value="DRAFT">Bản nháp (Draft)</option>
+                <option value="PENDING_REVIEW">Chờ duyệt (Pending review)</option>
+                <option value="PUBLISHED">Công khai (Published)</option>
+                <option value="ARCHIVED">Lưu trữ (Archived)</option>
+              </select>
+              <textarea
+                value={reviewNote}
+                onChange={(event) => setReviewNote(event.target.value)}
+                maxLength={2000}
+                placeholder="Ghi chú duyệt / yêu cầu chỉnh sửa (hiển thị cho giảng viên)"
+                className="min-h-10 flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-fg"
+              />
+              <button
+                type="button"
+                disabled={publicationState === course.publicationState && reviewNote.trim() === (course.reviewNote ?? "")}
+                onClick={savePublicationState}
+                className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-on-primary disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Lưu trạng thái
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* Footer */}
         <div className="mt-6 flex items-center justify-end gap-2 pt-4 border-t border-border">
+          <Link
+            to={`/courses/${course.id}/roster`}
+            onClick={onClose}
+            className="rounded-xl border border-border bg-surface px-4 py-2 text-xs font-semibold text-fg hover:bg-surface-muted transition-colors"
+          >
+            Danh sách sinh viên
+          </Link>
           <button
             type="button"
             onClick={onClose}

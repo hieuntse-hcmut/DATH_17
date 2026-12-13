@@ -96,9 +96,9 @@ class AuthorizationHolesTest {
 
     /** Đối chứng: chủ khoá học vẫn sửa được. */
     @Test
-    void assignedLecturer_canUpdateCourse() throws Exception {
+    void assignedLecturer_cannotPublishOrOpenEnrollment() throws Exception {
         as(LECTURER_OWNER, put("/api/courses/9101").contentType(JSON).content(PUBLISH_AND_OPEN))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
     }
 
     /** Chuỗi tấn công: student tự mở cửa sổ đăng ký của khoá đã đóng rồi tự enroll. */

@@ -14,6 +14,12 @@ import com.smartcampus.backend.course.entity.PublicationState;
 import com.smartcampus.backend.course.exception.CourseNotFoundException;
 import com.smartcampus.backend.course.repository.CourseRepository;
 import com.smartcampus.backend.course.service.CourseService;
+import com.smartcampus.backend.notification.service.NotificationService;
+import com.smartcampus.backend.notification.entity.NotificationType;
+import com.smartcampus.backend.user.entity.User;
+import com.smartcampus.backend.user.entity.UserRole;
+import com.smartcampus.backend.user.entity.UserStatus;
+import com.smartcampus.backend.user.repository.UserRepository;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -27,7 +33,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 @ExtendWith(MockitoExtension.class)
 class CourseServiceTest {
     @Mock CourseRepository repository;
+    @Mock UserRepository userRepository;
     @Mock CourseAccess access;
+    @Mock NotificationService notificationService;
     @InjectMocks CourseService service;
 
     @Test
@@ -74,7 +82,8 @@ class CourseServiceTest {
             return saved;
         });
 
-        var response = service.create(new CreateCourseRequest(" Intro ", null, null, null));
+        // Even a crafted client request cannot create a public, open course without approval.
+        var response = service.create(new CreateCourseRequest(" Intro ", null, PublicationState.PUBLISHED, true));
 
         assertThat(response.id()).isEqualTo(3L);
         assertThat(response.title()).isEqualTo("Intro");
@@ -88,9 +97,10 @@ class CourseServiceTest {
         Course course = course(1L);
         when(repository.findById(1L)).thenReturn(Optional.of(course));
         when(repository.saveAndFlush(course)).thenReturn(course);
+        when(access.hasRole("ADMIN")).thenReturn(true);
 
         var response = service.update(1L,
-                new UpdateCourseRequest(" Advanced ", "Details", PublicationState.PUBLISHED, true));
+                new UpdateCourseRequest(" Advanced ", "Details", PublicationState.PUBLISHED, true, null));
 
         verify(access).requireStaff(1L);
         assertThat(response.title()).isEqualTo("Advanced");
@@ -99,6 +109,23 @@ class CourseServiceTest {
         assertThat(response.enrollmentOpen()).isTrue();
         assertThat(response.createdBy()).isEqualTo(7L);
         verify(repository).saveAndFlush(course);
+    }
+
+    @Test
+    void lecturerSubmittingForReview_notifiesEveryActiveAdministrator() {
+        Course course = course(1L);
+        User admin = new User("admin", "hash", "Admin", "admin@test.local", UserRole.ADMIN, UserStatus.ACTIVE);
+        ReflectionTestUtils.setField(admin, "id", 99L);
+        when(repository.findById(1L)).thenReturn(Optional.of(course));
+        when(repository.saveAndFlush(course)).thenReturn(course);
+        when(access.userId()).thenReturn(7L);
+        when(userRepository.findByRoleAndStatus(UserRole.ADMIN, UserStatus.ACTIVE)).thenReturn(List.of(admin));
+
+        service.update(1L, new UpdateCourseRequest("Intro", null,
+                PublicationState.PENDING_REVIEW, false, null));
+
+        verify(notificationService).notify(99L, NotificationType.SYSTEM,
+                "Course awaiting approval", "Lecturer submitted \"Intro\" for approval.", "/admin/courses");
     }
 
     private Course course(Long id) {

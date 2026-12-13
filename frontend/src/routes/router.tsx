@@ -5,6 +5,7 @@ import MainLayout from "~/layouts/Main.layout";
 import AdminLayout from "~/layouts/Admin.layout";
 import RequireRole from "~/features/Auth/RequireRole";
 import RoleHome from "~/features/Auth/RoleHome";
+import CourseLegacyRedirect from "~/features/CourseLegacyRedirect";
 
 // Lazy load components
 const Home = lazy(() => import("~/pages/Home"));
@@ -23,6 +24,9 @@ const AdminCourseList = lazy(() => import("~/pages/AdminCourseList"));
 const Profile = lazy(() => import("~/pages/Profile"));
 const GradesPage = lazy(() => import("~/pages/AcademicRecords").then((module) => ({ default: module.GradesPage })));
 const SchedulePage = lazy(() => import("~/pages/AcademicRecords").then((module) => ({ default: module.SchedulePage })));
+const CourseCatalog = lazy(() => import("~/pages/CourseCatalog"));
+const CourseRoster = lazy(() => import("~/pages/CourseRoster"));
+const CourseCreate = lazy(() => import("~/pages/CourseCreate"));
 
 export const router = createBrowserRouter([
     {
@@ -42,13 +46,19 @@ export const router = createBrowserRouter([
                     { path: "courses/:courseId/quizzes/:quizId/questions", element: <QuestionBank /> },
                     { path: "courses/:courseId/quizzes/:quizId/statistics", element: <QuizStatistics /> },
                     { path: "courses/:courseId/lessons/:lessonId?", element: <CourseDetail /> },
+                    { path: "courses/:courseId", element: <CourseLegacyRedirect /> },
                 ],
             },
             { element: <RequireRole roles={["STUDENT"]} />, children: [
+                { path: "courses", element: <CourseCatalog /> },
                 { path: "grades", element: <GradesPage /> },
                 { path: "schedule", element: <SchedulePage /> },
             ] },
-            { element: <RequireRole roles={["LECTURER"]} />, children: [{ path: "courses/:courseId/analytics", element: <CourseAnalytics /> }] },
+            { element: <RequireRole roles={["LECTURER"]} />, children: [
+                { path: "courses/new", element: <CourseCreate /> },
+                { path: "courses/:courseId/analytics", element: <CourseAnalytics /> },
+            ] },
+            { element: <RequireRole roles={["LECTURER", "ADMIN"]} />, children: [{ path: "courses/:courseId/roster", element: <CourseRoster /> }] },
         ],
     },
     {

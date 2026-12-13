@@ -4,10 +4,10 @@ import {
     faArrowRight,
     faChartLine,
     faCircleInfo,
-    faGraduationCap,
 } from "@fortawesome/free-solid-svg-icons";
 import type { CourseCardProps } from "../services/myCourses.type";
 import { Link, useNavigate } from "react-router";
+import { getCourseCover } from "~/utils/courseCover";
 
 const GRADIENTS = [
     "from-indigo-500 to-violet-600",
@@ -59,17 +59,11 @@ export default function CourseCard({
                     isGrid ? "h-36 w-full" : "h-36 w-full sm:h-auto sm:w-64"
                 }`}
             >
-                <div
-                    className={`flex h-full w-full items-center justify-center bg-gradient-to-br ${pickGradient(
-                        course.id,
-                    )}`}
-                >
-                    <FontAwesomeIcon
-                        icon={faGraduationCap}
-                        className="text-[48px] text-white/70"
-                        aria-hidden
-                    />
-                </div>
+                <img
+                    src={getCourseCover(course.title, course.id)}
+                    alt=""
+                    className={`h-full w-full object-cover bg-gradient-to-br ${pickGradient(course.id)}`}
+                />
             </div>
 
             {/* Body */}

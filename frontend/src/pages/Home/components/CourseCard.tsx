@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowRight } from "@fortawesome/free-solid-svg-icons";
 import type { DashboardCourse } from "../services/home.type";
+import { getCourseCover } from "~/utils/courseCover";
 
 interface Props {
     course: DashboardCourse;
@@ -20,7 +21,11 @@ export default function CourseCard({ course, staff }: Props) {
 
     return (
         <article className="flex flex-col rounded-2xl border border-border bg-surface p-3 shadow-sm">
-            <div className="aspect-16/10 rounded-xl bg-linear-to-br from-primary-soft to-surface-muted" />
+            <img
+                src={getCourseCover(course.courseTitle, course.courseId)}
+                alt=""
+                className="aspect-16/10 w-full rounded-xl object-cover"
+            />
             <div className="mt-3 flex-1 px-1">
                 <h3 className="line-clamp-2 min-h-12 text-base font-bold leading-snug text-fg">
                     {course.courseTitle}

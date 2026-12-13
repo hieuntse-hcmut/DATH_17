@@ -40,7 +40,7 @@ public interface LearningProgressRepository extends JpaRepository<LearningProgre
             VALUES (:studentId, :lessonId, :completed, :position) AS incoming
             ON DUPLICATE KEY UPDATE
                 is_completed  = (learning_progress.is_completed OR incoming.is_completed),
-                last_position = incoming.last_position,
+                last_position = GREATEST(learning_progress.last_position, incoming.last_position),
                 updated_at    = CURRENT_TIMESTAMP
             """, nativeQuery = true)
     int upsertPosition(@Param("studentId") Long studentId,

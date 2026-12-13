@@ -10,7 +10,7 @@ type UserStatistics = {
   administrators: number;
 };
 
-type Course = { id: number; publicationState: "DRAFT" | "PUBLISHED" | "ARCHIVED"; enrollmentOpen: boolean };
+type Course = { id: number; publicationState: "DRAFT" | "PENDING_REVIEW" | "PUBLISHED" | "ARCHIVED"; enrollmentOpen: boolean };
 
 export default function AdminDashboard() {
   const users = useQuery({ queryKey: ["admin-user-statistics"], queryFn: () => getApi<UserStatistics>("/admin/users/statistics") });

@@ -20,6 +20,8 @@ export const useGetUnreadNotificationCount = (enabled: boolean) =>
     queryKey: [...notificationsQueryKey, 'unread-count'],
     queryFn: getUnreadNotificationCount,
     enabled,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: "always",
   })
 
 export const useMarkNotificationAsRead = () => {

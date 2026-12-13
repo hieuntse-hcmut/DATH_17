@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from "react-router";
 import { useMe } from "~/services/me.query";
-import { useQuery } from "@tanstack/react-query";
-import { getApi } from "~/config/axiosClient";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getApi, putApi } from "~/config/axiosClient";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -45,13 +45,32 @@ export default function MyCoursesPage() {
     const { t } = useTranslation("myCourses");
     const { data: me } = useMe();
     const staff = me?.role === "LECTURER" || me?.role === "ADMIN";
+    const queryClient = useQueryClient();
+    type ManagedCourse = { id: number; title: string; description: string | null; publicationState: "DRAFT" | "PENDING_REVIEW" | "PUBLISHED" | "ARCHIVED"; enrollmentOpen: boolean; reviewNote: string | null };
+    const lecturerCourses = useQuery({
+        queryKey: ["lecturer-courses"],
+        queryFn: () => getApi<ManagedCourse[]>("/courses"),
+        enabled: me?.role === "LECTURER",
+    });
+    const submitForReview = useMutation({
+        mutationFn: (course: ManagedCourse) => putApi(`/courses/${course.id}`, {
+            title: course.title,
+            description: course.description,
+            publicationState: "PENDING_REVIEW",
+            enrollmentOpen: false,
+            reviewNote: null,
+        }),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ["lecturer-courses"] }),
+    });
     const managed = useQuery({
         queryKey: ["managedAnalyticsCourses", me?.role],
         queryFn: () => getApi<{ courseId: number; courseTitle: string }[]>("/analytics/courses"),
         enabled: staff,
     });
     const { data, isLoading, isError, refetch } = useGetMyCourses({
-        staleTime: 30_000
+        staleTime: 0,
+        refetchOnMount: "always",
+        refetchOnWindowFocus: "always",
     });
 
     const [tab, setTab] = useState<CourseTab>("learning");
@@ -90,6 +109,15 @@ export default function MyCoursesPage() {
             {staff && (
                 <section className="rounded-xl border border-border bg-surface p-4">
                     <h2 className="font-semibold">Learning Analytics</h2>
+                    {me?.role === "LECTURER" && <Link to="/courses/new" className="mt-2 inline-flex rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-on-primary">Tạo khóa học</Link>}
+                    {me?.role === "LECTURER" && lecturerCourses.data?.map((course) => (
+                        <div key={course.id} className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3 text-sm">
+                            <span className="font-medium">{course.title}</span>
+                            <span className="text-fg-muted">{course.publicationState}</span>
+                            {course.reviewNote && <span className="text-amber-600">Phản hồi: {course.reviewNote}</span>}
+                            {course.publicationState === "DRAFT" && <button type="button" disabled={submitForReview.isPending} onClick={() => submitForReview.mutate(course)} className="rounded-lg border border-primary px-2 py-1 text-xs font-semibold text-primary disabled:opacity-50">Gửi duyệt</button>}
+                        </div>
+                    ))}
                     {managed.isLoading && <p>Đang tải khóa học...</p>}
                     {managed.isError && <p>Không tải được khóa học.</p>}
                     {managed.data?.map((course) => (
@@ -124,19 +152,9 @@ export default function MyCoursesPage() {
                     <p className="mt-1 max-w-xl text-sm text-fg-muted">
                         {t("subtitle")}
                     </p>
+                    {!staff && <p className="mt-2 text-xs text-fg-subtle">Chỉ hiển thị các khóa học bạn đang ghi danh. Khóa học mới có ở Danh mục khóa học.</p>}
                 </div>
-                {/* <button
-                    type="button"
-                    className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary transition-colors hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                >
-                    <FontAwesomeIcon
-                        icon={faCirclePlus}
-                        className="text-[16px]"
-                        aria-hidden
-                    />{" "}
-                    {t("register")}
-                </button> */}
-                {/* TODO */}
+                {!staff && <Link to="/courses" className="inline-flex items-center rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover">Đăng ký khóa học</Link>}
             </div>
 
             <CourseToolbar
