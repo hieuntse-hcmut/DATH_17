@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getYouTubeId, loadYouTubeApi, type YTPlayer, type YTPlayerEvent } from '../services/youtube'
 
 const DONE_RATIO = 0.9 // xem đủ 90% thì tính là xong
@@ -30,6 +30,9 @@ export default function VideoPlayer({
   onDone,
 }: Readonly<Props>) {
   const id = getYouTubeId(videoUrl)
+  const [watchedSeconds, setWatchedSeconds] = useState(0)
+  const [durationSeconds, setDurationSeconds] = useState(0)
+  const [playerError, setPlayerError] = useState('')
 
   const hostRef = useRef<HTMLDivElement>(null)
   const startAtRef = useRef(startAt)
@@ -49,12 +52,17 @@ export default function VideoPlayer({
     let lastEmit = 0
     let lastTickAt = Date.now()
     let doneFired = false
+    let playing = false
 
     const ready = () => !!player && typeof player.getCurrentTime === 'function'
 
     const emit = () => {
       if (!player || !ready()) return
       const total = player.getDuration() || 0
+      if (!disposed) {
+        setWatchedSeconds(furthest)
+        setDurationSeconds(total)
+      }
       onProgressRef.current?.({
         position: player.getCurrentTime(),
         furthest,
@@ -68,6 +76,8 @@ export default function VideoPlayer({
       const now = Date.now()
       const elapsed = (now - lastTickAt) / 1000
       lastTickAt = now
+
+      if (!playing) return
 
       const time = player.getCurrentTime()
       const total = player.getDuration() || 0
@@ -119,8 +129,10 @@ export default function VideoPlayer({
             emit()
           },
           onStateChange: (e: YTPlayerEvent) => {
-            // 1: đang phát, 2: tạm dừng, 3: đang đệm. Kiểm tra ngay sau khi tua
-            if (e.data === 0 || e.data === 1 || e.data === 2 || e.data === 3) tick()
+            // Track only while playing; pause/buffer events do not count watched seconds.
+            if (playing && e.data !== 1) tick()
+            playing = e.data === 1
+            lastTickAt = Date.now()
             if (e.data !== 1) emit()
           },
         },
@@ -128,12 +140,14 @@ export default function VideoPlayer({
       lastTickAt = Date.now()
       timer = window.setInterval(tick, TICK_MS)
     }).catch((error: unknown) => {
+      if (!disposed) setPlayerError("Không thể khởi tạo theo dõi video. Hãy tải lại trang.")
       console.error("YouTube player initialization failed", error)
     })
 
     return () => {
       disposed = true
       window.clearInterval(timer)
+      if (playing) tick()
       emit() // lưu vị trí cuối trước khi rời bài
       player?.destroy()
       mount?.remove()
@@ -151,6 +165,26 @@ export default function VideoPlayer({
           />
         )}
       </div>
+      {id && (
+        <div className="space-y-2 bg-surface px-4 py-3 text-sm text-fg-muted">
+          <div className="flex items-center justify-between gap-2">
+            <span>Tiến độ xem video</span>
+            <span>
+              {durationSeconds > 0
+                ? `${Math.min(100, Math.round(watchedSeconds / durationSeconds * 100))}% · ${Math.floor(watchedSeconds)} / ${Math.ceil(durationSeconds)} giây`
+                : 'Đang đọc thời lượng...'}
+            </span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-border">
+            <div
+              className="h-full rounded-full bg-primary transition-all"
+              style={{ width: `${durationSeconds > 0 ? Math.min(100, watchedSeconds / durationSeconds * 100) : 0}%` }}
+            />
+          </div>
+          <p className="text-xs">Xem ít nhất 90% để hoàn thành. Tiến độ được gửi lên hệ thống khi đang phát.</p>
+          {playerError && <p role="alert" className="text-xs text-red-500">{playerError}</p>}
+        </div>
+      )}
     </div>
   )
 }

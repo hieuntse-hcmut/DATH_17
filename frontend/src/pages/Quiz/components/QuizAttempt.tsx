@@ -419,31 +419,31 @@ function QuizRunner({
       // setSubmitError(false);
       setSubmitError(null);
       if (reason === "expired") setExpired(true);
-      submitMutate(
-        { attemptId: data.attemptId, answers: answersRef.current },
-        {
-          onSuccess: (res) => {
-            try {
-              localStorage.removeItem(storeKey);
-            } catch {
-              /* bỏ qua */
-            }
-            setResult(res);
-            exitFullscreen();
+      // Finish only after pending autosaves, avoiding a stale request racing with submit.
+      const finalAnswers = { ...answersRef.current };
+      void saveQueue.current.catch(() => {}).then(() => {
+        submitMutate(
+          { attemptId: data.attemptId, answers: finalAnswers },
+          {
+            onSuccess: (res) => {
+              try {
+                localStorage.removeItem(storeKey);
+              } catch {
+                // Browser storage may be disabled.
+              }
+              setResult(res);
+              exitFullscreen();
+            },
+            onError: (error) => {
+              console.error("submit failed", error);
+              submittingRef.current = false;
+              setSubmitError((error as Error)?.message || t("attempt.submitError"));
+            },
           },
-          // onError: () => {
-          //   submittingRef.current = false;
-          //   setSubmitError(true);
-          // },
-          onError: (err) => {
-            console.error("submit failed", err);
-            submittingRef.current = false;
-            setSubmitError((err as Error)?.message || t("attempt.submitError"));
-          },
-        },
-      );
+        );
+      });
     },
-    [data.attemptId, storeKey, submitMutate],
+    [data.attemptId, storeKey, submitMutate, t],
   );
   const onExpire = useCallback(() => finish("expired"), [finish]);
 
@@ -519,6 +519,18 @@ function QuizRunner({
     setSaveError(null);
 
     try {
+      if (!title.trim()) throw new Error(t("edit.titleRequired", "Vui lòng nhập tiêu đề bài kiểm tra."));
+      if (items.length === 0) throw new Error(t("edit.questionRequired", "Cần ít nhất một câu hỏi."));
+      for (const item of items) {
+        if (!item.question.content.trim() || item.question.options.length < 2
+          || item.question.options.some((option) => !option.content.trim())) {
+          throw new Error(t("edit.invalidQuestion", "Câu hỏi hoặc đáp án còn trống."));
+        }
+        const correctCount = item.question.options.filter((option) => option.correct).length;
+        if (item.question.type === "MULTIPLE_CHOICE" ? correctCount < 2 : correctCount !== 1) {
+          throw new Error(t("edit.invalidCorrect", "Số đáp án đúng không hợp lệ."));
+        }
+      }
       // Bước 1: tạo các câu nháp, lấy id thật
       const resolved: QuizQuestionItem[] = [];
       for (const it of items) {
@@ -528,7 +540,7 @@ function QuizRunner({
         }
         const created = await createQuestion.mutateAsync({
           content: it.question.content.trim(),
-          type: it.question.type,
+          type: it.question.type === "TRUE_FALSE" ? "SINGLE_CHOICE" : it.question.type,
           options: it.question.options.map((o) => ({
             content: o.content.trim(),
             correct: !!o.correct,
@@ -555,7 +567,7 @@ function QuizRunner({
         if (changed) {
           const created = await createQuestion.mutateAsync({
             content: item.question.content.trim(),
-            type: item.question.type,
+            type: item.question.type === "TRUE_FALSE" ? "SINGLE_CHOICE" : item.question.type,
             options: item.question.options.map((o) => ({
               content: o.content.trim(),
               correct: !!o.correct,

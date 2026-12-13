@@ -33,7 +33,7 @@ public class AssessmentService {
         access.requireStaff(courseId);
         validateQuestion(input);
         Long id = insert("INSERT INTO question_bank (course_id, content, question_type) VALUES (?, ?, ?)",
-                courseId, input.content().trim(), input.type());
+                courseId, input.content().trim(), normalizedType(input.type()));
         insertOptions(id, input.options());
         return question(id, true);
     }
@@ -48,7 +48,7 @@ public class AssessmentService {
                 "Question is already used by a quiz");
         validateQuestion(input);
         jdbc.update("UPDATE question_bank SET content = ?, question_type = ? WHERE id = ?",
-                input.content().trim(), input.type(), questionId);
+                input.content().trim(), normalizedType(input.type()), questionId);
         jdbc.update("DELETE FROM question_options WHERE question_id = ?", questionId);
         insertOptions(questionId, input.options());
         return question(questionId, true);
@@ -105,7 +105,7 @@ public class AssessmentService {
         validateQuestion(input);
         Long questionId = insert("""
                 INSERT INTO question_bank (course_id, content, question_type) VALUES (?, ?, ?)
-                """, courseId, input.content().trim(), input.type());
+                """, courseId, input.content().trim(), normalizedType(input.type()));
         insertOptions(questionId, input.options());
         Integer nextIndex = jdbc.queryForObject("""
                 SELECT COALESCE(MAX(order_index), -1) + 1 FROM assessment_questions
@@ -127,7 +127,7 @@ public class AssessmentService {
         // Clone-on-edit: never mutate a question reused by another quiz.
         Long newId = insert("""
                 INSERT INTO question_bank (course_id, content, question_type) VALUES (?, ?, ?)
-                """, courseId, input.content().trim(), input.type());
+                """, courseId, input.content().trim(), normalizedType(input.type()));
         insertOptions(newId, input.options());
         jdbc.update("""
                 UPDATE assessment_questions SET question_id = ?
@@ -175,10 +175,16 @@ public class AssessmentService {
     }
 
     private void validateQuiz(Long courseId, QuizInput input) {
+        if (input == null) badRequest("Quiz details are required");
         if (input.password() != null && input.password().length() > 128) badRequest("Password too long");
+        if (input.title() == null || input.title().isBlank()) badRequest("Quiz title is required");
+        if (input.durationMinutes() != null && input.durationMinutes() <= 0) badRequest("Duration must be positive");
+        if (input.maxAttempts() == null || input.maxAttempts() <= 0)
+            badRequest("Maximum attempts must be positive");
         if (input.questions() == null || input.questions().isEmpty()) badRequest("Quiz must contain questions");
         for (QuizQuestionInput item : input.questions()) {
-            if (item.points().compareTo(BigDecimal.ZERO) <= 0) badRequest("Points must be positive");
+            if (item == null || item.questionId() == null || item.points() == null
+                    || item.points().compareTo(BigDecimal.ZERO) <= 0) badRequest("Invalid quiz question points");
             requireQuestionCourse(courseId, item.questionId());
         }
     }
@@ -306,8 +312,11 @@ public class AssessmentService {
         if (!"PUBLISHED".equals(summary.status())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Quiz not found");
         }
-        requireOpen(summary);
         return quiz(quizId, false);
+    }
+
+    void requireQuizOpen(Long courseId, Long quizId) {
+        requireOpen(summary(courseId, quizId));
     }
 
     private static void requireOpen(QuizSummary summary) {
@@ -362,17 +371,26 @@ public class AssessmentService {
     }
 
     private void validateQuestion(QuestionInput input) {
+        if (input == null || input.type() == null) badRequest("Question type is required");
         if (!Set.of("SINGLE_CHOICE", "MULTIPLE_CHOICE", "TRUE_FALSE").contains(input.type()))
             badRequest("Unsupported question type");
+        if (input.content() == null || input.content().isBlank()) badRequest("Question content is required");
         List<OptionInput> options = input.options() == null ? List.of() : input.options();
         if (options.size() < 2) badRequest("At least two options are required");
+        if (options.stream().anyMatch(java.util.Objects::isNull)) badRequest("Invalid option");
         long correct = options.stream().filter(OptionInput::correct).count();
-        if (correct == 0 || (!"MULTIPLE_CHOICE".equals(input.type()) && correct != 1))
+        if (("MULTIPLE_CHOICE".equals(input.type()) && correct < 2)
+                || (!"MULTIPLE_CHOICE".equals(input.type()) && correct != 1))
             badRequest("Invalid number of correct options");
         if ("TRUE_FALSE".equals(input.type()) && options.size() != 2)
             badRequest("True/false questions require exactly two options");
         for (OptionInput option : options) if (option == null || option.content() == null
                 || option.content().isBlank()) badRequest("Option content is required");
+    }
+
+    // Old TRUE_FALSE requests and records remain readable, but newly saved questions use single choice.
+    private static String normalizedType(String type) {
+        return "TRUE_FALSE".equals(type) ? "SINGLE_CHOICE" : type;
     }
 
     private void insertOptions(Long questionId, List<OptionInput> options) {

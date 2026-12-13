@@ -64,7 +64,7 @@ export default function QuestionBank() {
     setEditing(question.id);
     setDraft({
       content: question.content,
-      type: question.type,
+      type: question.type === "TRUE_FALSE" ? "SINGLE_CHOICE" : question.type,
       options: question.options.map((option) => ({
         content: option.content,
         correct: !!option.correct,
@@ -153,7 +153,6 @@ export default function QuestionBank() {
             >
               <option value="SINGLE_CHOICE">{t("edit.singleChoice", "Một đáp án")}</option>
               <option value="MULTIPLE_CHOICE">{t("edit.multipleChoice", "Nhiều đáp án")}</option>
-              <option value="TRUE_FALSE">{t("edit.trueFalse", "Đúng / Sai")}</option>
             </select>
           </label>
           {draft.options.map((option, index) => (
@@ -208,7 +207,11 @@ export default function QuestionBank() {
           <div className="mt-5 flex gap-3">
             <button
               type="button"
-              disabled={save.isPending || !draft.content.trim() || readonly || draft.options.filter(o => o.correct).length === 0}
+              disabled={save.isPending || !draft.content.trim() || readonly || draft.options.length < 2
+                || draft.options.some((option) => !option.content.trim())
+                || (draft.type === "MULTIPLE_CHOICE"
+                  ? draft.options.filter((option) => option.correct).length < 2
+                  : draft.options.filter((option) => option.correct).length !== 1)}
               onClick={() => save.mutate()}
               className="rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-on-primary disabled:opacity-50"
             >{t("edit.done")}</button>

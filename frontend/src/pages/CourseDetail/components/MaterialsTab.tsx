@@ -95,7 +95,7 @@ export default function MaterialsTab({
                         {items.map((m) => (
                             <div key={m.id} className="relative flex items-start gap-1">
                                 <div className="min-w-0 flex-1">
-                                    <AttachmentCard material={m} />
+                                    <AttachmentCard material={m} courseId={courseId} chapterId={chapterId} lessonId={lessonId} />
                                 </div>
                                 {canManage && (
                                     <div className="absolute -right-2 -top-2 rounded-full bg-border">

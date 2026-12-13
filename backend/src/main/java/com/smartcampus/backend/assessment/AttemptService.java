@@ -66,6 +66,7 @@ public class AttemptService {
         }
         boolean resumed = open != null;
         if (!resumed) {
+            assessments.requireQuizOpen(courseId, quizId);
             String hash = jdbc.queryForObject("""
                     SELECT password_hash FROM assessments WHERE id = ? AND course_id = ?
                     """, String.class, quizId, courseId);
@@ -115,7 +116,10 @@ public class AttemptService {
         jdbc.update("DELETE FROM attempt_answers WHERE attempt_id = ?", attemptId);
         if (request == null || request.answers() == null) return;
         for (Map.Entry<Long, Object> e : request.answers().entrySet()) {
-            if (!valid.contains(e.getKey()) || e.getValue() == null) continue;
+            if (!valid.contains(e.getKey())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Question does not belong to quiz");
+            }
+            if (e.getValue() == null) continue;
             Set<Long> chosen = selectedOptions(e.getValue());
             validateSelectedOptions(e.getKey(), chosen);
             jdbc.update("""
@@ -166,7 +170,7 @@ public class AttemptService {
                 rs.getTimestamp(5) == null ? null : rs.getTimestamp(5).toLocalDateTime()}, courseId, studentId);
         for (Object[] r : open) {
             Limits lim = new Limits((Integer) r[3], (LocalDateTime) r[4]);
-            if (pastGrace(deadline((LocalDateTime) r[2], lim), now))
+            if (timeExpired(deadline((LocalDateTime) r[2], lim), now))
                 close((Long) r[0], (Long) r[1], loadDrafts((Long) r[0]));
         }
 

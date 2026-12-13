@@ -93,7 +93,11 @@
     "added": "Material added",
     "updated": "Material updated",
     "deleted": "Material deleted",
-    "confirmDelete": "Delete this material?"
+    "confirmDelete": "Delete this material?",
+    "urlMode": "Use URL",
+    "uploadMode": "Upload from computer",
+    "selectFile": "Select PDF, DOCX, PPTX or image (max 20 MB)",
+    "downloadError": "Could not download this file."
   },
     "download": "Download {{name}}",
     "play": "Play",

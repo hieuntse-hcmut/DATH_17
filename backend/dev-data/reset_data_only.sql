@@ -1,0 +1,31 @@
+-- WARNING: irreversible data reset. Use only after successful backup and explicit confirmation.
+SET NAMES utf8mb4;
+CREATE TEMPORARY TABLE _seed_reset_guard (ok INT NOT NULL CHECK(ok = 1));
+INSERT INTO _seed_reset_guard VALUES (IF(DATABASE()='smart_campus' AND (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'flyway_schema_history')=1 AND (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE' AND table_name NOT IN ('users','courses','course_lecturers','audit_logs','chapters','enrollments','enrollment_histories','lessons','learning_materials','learning_progress','learning_activities','question_bank','assessments','assessment_questions','assessment_attempts','attempt_answers','risk_assessments','risk_factors','interventions','notifications','question_options','course_discussions','flyway_schema_history')) = 0 AND (SELECT COUNT(*) FROM users WHERE username = 'student01' AND role = 'STUDENT') = 1, 1, 0));
+DROP TEMPORARY TABLE _seed_reset_guard;
+SET @OLD_FOREIGN_KEY_CHECKS = @@FOREIGN_KEY_CHECKS;
+SET FOREIGN_KEY_CHECKS = 0;
+START TRANSACTION;
+DELETE FROM `courses`;
+DELETE FROM `course_lecturers`;
+DELETE FROM `audit_logs`;
+DELETE FROM `chapters`;
+DELETE FROM `enrollments`;
+DELETE FROM `enrollment_histories`;
+DELETE FROM `lessons`;
+DELETE FROM `learning_materials`;
+DELETE FROM `learning_progress`;
+DELETE FROM `learning_activities`;
+DELETE FROM `question_bank`;
+DELETE FROM `assessments`;
+DELETE FROM `assessment_questions`;
+DELETE FROM `assessment_attempts`;
+DELETE FROM `attempt_answers`;
+DELETE FROM `risk_assessments`;
+DELETE FROM `risk_factors`;
+DELETE FROM `interventions`;
+DELETE FROM `notifications`;
+DELETE FROM `question_options`;
+DELETE FROM `course_discussions`;
+DELETE FROM users WHERE username <> 'student01';
+-- Preserve student01 existing credentials and id for original local login.
