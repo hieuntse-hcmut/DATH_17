@@ -11,6 +11,11 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping(
@@ -52,6 +57,50 @@ public class LearningMaterialController {
                 courseId, chapterId, lessonId,
                 request, currentUser
         );
+    }
+
+    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('ADMIN', 'LECTURER')")
+    @ResponseStatus(HttpStatus.CREATED)
+    public LearningMaterialResponse uploadMaterial(
+            @PathVariable Long courseId,
+            @PathVariable Long chapterId,
+            @PathVariable Long lessonId,
+            @RequestParam String title,
+            @RequestPart("file") MultipartFile file,
+            @AuthenticationPrincipal CustomUserDetails currentUser
+    ) {
+        return materialService.uploadMaterial(courseId, chapterId, lessonId, null, title, file, currentUser);
+    }
+
+    @PutMapping(value = "/{materialId}/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('ADMIN', 'LECTURER')")
+    public LearningMaterialResponse replaceUploadedMaterial(
+            @PathVariable Long courseId,
+            @PathVariable Long chapterId,
+            @PathVariable Long lessonId,
+            @PathVariable Long materialId,
+            @RequestParam String title,
+            @RequestPart("file") MultipartFile file,
+            @AuthenticationPrincipal CustomUserDetails currentUser
+    ) {
+        return materialService.uploadMaterial(courseId, chapterId, lessonId, materialId, title, file, currentUser);
+    }
+
+    @GetMapping("/{materialId}/file")
+    public ResponseEntity<Resource> downloadMaterial(
+            @PathVariable Long courseId,
+            @PathVariable Long chapterId,
+            @PathVariable Long lessonId,
+            @PathVariable Long materialId,
+            @AuthenticationPrincipal CustomUserDetails currentUser
+    ) {
+        Resource resource = materialService.downloadMaterial(
+                courseId, chapterId, lessonId, materialId, currentUser);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=material")
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(resource);
     }
 
     @PutMapping("/{materialId}")

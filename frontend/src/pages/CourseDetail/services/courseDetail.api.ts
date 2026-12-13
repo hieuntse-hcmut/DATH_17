@@ -1,3 +1,4 @@
+import { api } from "~/config/axiosClient";
 import { deleteApi, getApi, postApi, putApi } from "~/config/axiosClient";
 import type { ILessonPayload, IChapter, ILesson, IMaterial, ICourseToc, ICourseProgress, IPostCompleteLesson, IChapterPayload, ICourse } from "./courseDetail.type";
 
@@ -138,3 +139,34 @@ export const deleteMaterial = (
     deleteApi(
         `/courses/${courseId}/chapters/${chapterId}/lessons/${lessonId}/materials/${materialId}`,
     )
+
+
+export const uploadMaterialFile = async (
+    courseId: number,
+    chapterId: number,
+    lessonId: number,
+    title: string,
+    file: File,
+    materialId?: number,
+) => {
+    const form = new FormData();
+    form.append("title", title);
+    form.append("file", file);
+
+    const root = `/courses/${courseId}/chapters/${chapterId}/lessons/${lessonId}/materials`;
+    const endpoint = materialId == null ? `${root}/upload` : `${root}/${materialId}/upload`;
+    if (materialId == null) {
+        return api.post(endpoint, form, { headers: { "Content-Type": undefined }, timeout: 60_000 });
+    }
+    return api.put(endpoint, form, { headers: { "Content-Type": undefined }, timeout: 60_000 });
+};
+
+export const downloadMaterialFile = async (
+    courseId: number,
+    chapterId: number,
+    lessonId: number,
+    materialId: number,
+) => api.get(
+    `/courses/${courseId}/chapters/${chapterId}/lessons/${lessonId}/materials/${materialId}/file`,
+    { responseType: "blob", timeout: 60_000 },
+) as unknown as Promise<Blob>;

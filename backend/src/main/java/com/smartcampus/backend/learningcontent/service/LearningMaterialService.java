@@ -11,6 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import org.springframework.core.io.Resource;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class LearningMaterialService {
@@ -19,17 +23,20 @@ public class LearningMaterialService {
     private final LessonRepository lessonRepository;
     private final ChapterRepository chapterRepository;
     private final CourseAccessService courseAccessService;
+    private final MaterialFileStorage fileStorage;
 
     public LearningMaterialService(
             LearningMaterialRepository materialRepository,
             LessonRepository lessonRepository,
             ChapterRepository chapterRepository,
-            CourseAccessService courseAccessService
+            CourseAccessService courseAccessService,
+            MaterialFileStorage fileStorage
     ) {
         this.materialRepository = materialRepository;
         this.lessonRepository = lessonRepository;
         this.chapterRepository = chapterRepository;
         this.courseAccessService = courseAccessService;
+        this.fileStorage = fileStorage;
     }
 
     @Transactional(readOnly = true)
@@ -62,6 +69,7 @@ public class LearningMaterialService {
         );
 
         Lesson lesson = requireLesson(courseId, chapterId, lessonId);
+        requireExternalUrl(request.fileUrl());
 
         LearningMaterial material = new LearningMaterial(
                 lessonId,
@@ -72,6 +80,47 @@ public class LearningMaterialService {
 
         saveVideoLength(lesson, request.fileType(), request.totalLength());
         return toResponse(materialRepository.save(material));
+    }
+
+    @Transactional
+    public LearningMaterialResponse uploadMaterial(
+            Long courseId, Long chapterId, Long lessonId,
+            Long materialId, String title, MultipartFile file,
+            CustomUserDetails currentUser
+    ) {
+        courseAccessService.requireManagePermission(courseId, currentUser);
+        requireLesson(courseId, chapterId, lessonId);
+        if (title == null || title.isBlank() || title.length() > 255) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid material title");
+        }
+        LearningMaterial existing = materialId == null ? null : requireMaterial(lessonId, materialId);
+        MaterialFileStorage.StoredFile stored = fileStorage.store(file);
+        try {
+            LearningMaterial result;
+            if (existing == null) {
+                result = materialRepository.save(new LearningMaterial(
+                        lessonId, title.trim(), stored.url(), stored.type()));
+            } else {
+                String previous = existing.getFileUrl();
+                existing.update(title.trim(), stored.url(), stored.type());
+                result = materialRepository.save(existing);
+                deleteAfterCommit(previous);
+            }
+            return toResponse(result);
+        } catch (RuntimeException ex) {
+            fileStorage.delete(stored.url());
+            throw ex;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Resource downloadMaterial(
+            Long courseId, Long chapterId, Long lessonId,
+            Long materialId, CustomUserDetails currentUser
+    ) {
+        courseAccessService.requireViewPermission(courseId, currentUser);
+        requireLesson(courseId, chapterId, lessonId);
+        return fileStorage.open(requireMaterial(lessonId, materialId).getFileUrl());
     }
 
     @Transactional
@@ -91,7 +140,9 @@ public class LearningMaterialService {
 
         LearningMaterial material =
                 requireMaterial(lessonId, materialId);
+        requireExternalUrl(request.fileUrl());
 
+        String previousFile = material.getFileUrl();
         material.update(
                 request.title().trim(),
                 request.fileUrl().trim(),
@@ -99,6 +150,9 @@ public class LearningMaterialService {
         );
 
         saveVideoLength(lesson, request.fileType(), request.totalLength());
+        if (!previousFile.equals(material.getFileUrl())) {
+            deleteAfterCommit(previousFile);
+        }
         return toResponse(material);
     }
 
@@ -120,6 +174,31 @@ public class LearningMaterialService {
                 requireMaterial(lessonId, materialId);
 
         materialRepository.delete(material);
+        deleteAfterCommit(material.getFileUrl());
+    }
+
+    private void requireExternalUrl(String url) {
+        try {
+            java.net.URI uri = java.net.URI.create(url.trim());
+            String scheme = uri.getScheme();
+            if (uri.getHost() == null || scheme == null ||
+                    !(scheme.equalsIgnoreCase("https") || scheme.equalsIgnoreCase("http"))) {
+                throw new IllegalArgumentException("Invalid URL scheme");
+            }
+        } catch (RuntimeException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Material URL must be an HTTP(S) link", ex);
+        }
+    }
+
+    private void deleteAfterCommit(String reference) {
+        if (reference == null || !reference.startsWith("uploaded:")) return;
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                fileStorage.delete(reference);
+            }
+        });
     }
 
     private void saveVideoLength(Lesson lesson, String fileType, Integer totalLength) {

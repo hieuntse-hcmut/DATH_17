@@ -1,6 +1,8 @@
 import { faPen } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { uploadMaterialFile } from "../services/courseDetail.api";
 import { useTranslation } from "react-i18next";
 import { useToast } from "~/components/Toast";
 import { getErrorMessage } from "~/utils/getErrorMessage";
@@ -40,14 +42,20 @@ export default function MaterialFormButton({
     const [title, setTitle] = useState("");
     const [fileUrl, setFileUrl] = useState("");
     const [fileType, setFileType] = useState(FILE_TYPES[0]);
+    const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [uploadMode, setUploadMode] = useState(false);
+    const [uploading, setUploading] = useState(false);
+    const queryClient = useQueryClient();
 
     const add = useAddMaterial(courseId, chapterId, lessonId);
     const update = useUpdateMaterial(courseId, chapterId, lessonId, material?.id);
     const remove = useDeleteMaterial(courseId, chapterId, lessonId, material?.id);
     const [readingDuration, setReadingDuration] = useState(false);
-    const pending = readingDuration || add.isPending || update.isPending || remove.isPending;
+    const pending = readingDuration || uploading || add.isPending || update.isPending || remove.isPending;
 
     const openModal = () => {
+        setSelectedFile(null);
+        setUploadMode(false);
         setTitle(canEdit ? material.title : "");
         setFileUrl(canEdit ? material.fileUrl : "");
         setFileType(canEdit ? material.fileType : FILE_TYPES[0]);
@@ -61,6 +69,32 @@ export default function MaterialFormButton({
     const payload = { title: title.trim(), fileUrl: fileUrl.trim(), fileType };
 
     const handleSubmit = async () => {
+        if (uploadMode) {
+            if (!selectedFile || !title.trim()) return;
+            setUploading(true);
+            try {
+                await uploadMaterialFile(
+                    courseId!, chapterId!, lessonId!, title.trim(),
+                    selectedFile, canEdit ? material.id : undefined,
+                );
+                await Promise.all([
+                    queryClient.invalidateQueries({
+                        queryKey: ["materials", courseId, chapterId, lessonId],
+                    }),
+                    queryClient.invalidateQueries({
+                        queryKey: ["course-toc", courseId],
+                    }),
+                ]);
+                toast.success(canEdit ? t("material.updated") : t("material.added"));
+                close();
+            } catch (error) {
+                onError(error);
+            } finally {
+                setUploading(false);
+            }
+            return;
+        }
+
         let body: typeof payload & { totalLength?: number } = payload;
         if (fileType === "VIDEO") {
             setReadingDuration(true);
@@ -149,7 +183,9 @@ export default function MaterialFormButton({
                     title={canEdit ? t("material.editTitle") : t("material.addTitle")}
                     subtitle={lessonTitle}
                     submitLabel={canEdit ? t("editChapter.save") : t("add")}
-                    submitDisabled={!payload.title || !payload.fileUrl || (unchanged && fileType !== "VIDEO")}
+                    submitDisabled={uploadMode
+                        ? !title.trim() || !selectedFile
+                        : !payload.title || !payload.fileUrl || (unchanged && fileType !== "VIDEO")}
                     pending={pending}
                     confirmDeleteText={t("material.confirmDelete")}
                     onClose={close}
@@ -168,6 +204,38 @@ export default function MaterialFormButton({
                         />
                     </div>
 
+                    <div className="flex gap-2" role="group" aria-label="Material source">
+                        <button
+                            type="button"
+                            onClick={() => setUploadMode(false)}
+                            className={`${inputCls} ${!uploadMode ? "border-primary" : ""}`}
+                        >
+                            {t("material.urlMode", "Link")}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setUploadMode(true)}
+                            className={`${inputCls} ${uploadMode ? "border-primary" : ""}`}
+                        >
+                            {t("material.uploadMode", "Upload file")}
+                        </button>
+                    </div>
+
+                    {uploadMode ? (
+                        <div className="space-y-1">
+                            <label htmlFor="material-file" className="text-sm text-fg-muted">
+                                {t("material.selectFile", "Select PDF, DOCX, PPTX or image (max 20 MB)")}
+                            </label>
+                            <input
+                                id="material-file"
+                                type="file"
+                                accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg"
+                                onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+                                className={inputCls}
+                            />
+                        </div>
+                    ) : (
+                    <>
                     <div className="space-y-1">
                         <label htmlFor="material-url" className="text-sm text-fg-muted">
                             {t("material.url")}
@@ -199,6 +267,8 @@ export default function MaterialFormButton({
                             ))}
                         </select>
                     </div>
+                    </>
+                    )}
                 </FormModal>
             )}
         </>

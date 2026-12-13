@@ -30,7 +30,11 @@ export default function CourseCard({
     const navigate = useNavigate();
     const goToCourse = () => navigate(`/courses/${course.id}/lessons`);
     const isGrid = layout === "grid";
-    const percent = course.progressPercent ?? 0;
+    const percent = Math.min(100, Math.max(0, course.progressPercent ?? 0));
+    const formattedPercent = percent.toLocaleString("vi-VN", {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+    });
 
     // const locale = i18n.language?.startsWith("vi") ? "vi-VN" : "en-US";
 
@@ -96,7 +100,7 @@ export default function CourseCard({
                     </p>
                 ) : (
                     <div className="rounded-lg bg-surface-muted px-3 py-2">
-                        <div className="flex items-center justify-between text-xs">
+                        <div className="flex items-center justify-between gap-2 text-xs">
                             <span className="font-medium text-fg-muted">
                                 {t("card.progress")}
                                 {!isGrid && (
@@ -113,7 +117,7 @@ export default function CourseCard({
                             <span
                                 className={`font-bold ${isLocked ? "text-amber-500" : "text-primary"}`}
                             >
-                                {percent}%
+                                {formattedPercent}%
                                 {isGrid && (
                                     <span className="ml-1 font-normal text-fg-subtle">
                                         ({course.completeLesson}/{course.totalLesson})

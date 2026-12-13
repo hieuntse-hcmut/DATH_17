@@ -191,9 +191,11 @@ export default function QuestionCard({
       },
     });
   
-    const MIN_OPTIONS = 2;
+  const MIN_OPTIONS = 2;
 
   const addOption = () => {
+    if (item.question.type === "TRUE_FALSE") return;
+
     // id âm, nhỏ hơn mọi id hiện có => không trùng với option cũ hay option nháp khác
     const newId = Math.min(0, ...item.question.options.map((o) => o.id)) - 1;
     const nextOrder =
@@ -327,7 +329,7 @@ export default function QuestionCard({
         <label className="mt-4 flex items-center gap-3 text-sm text-fg">
           <span>{t("edit.questionType", "Loại câu hỏi")}</span>
           <select
-            value={item.question.type}
+            value={item.question.type === "TRUE_FALSE" ? "SINGLE_CHOICE" : item.question.type}
             onChange={(event) => emit({
               ...item,
               question: {
@@ -345,7 +347,6 @@ export default function QuestionCard({
           >
             <option value="SINGLE_CHOICE">{t("edit.singleChoice", "Một đáp án")}</option>
             <option value="MULTIPLE_CHOICE">{t("edit.multipleChoice", "Nhiều đáp án")}</option>
-            <option value="TRUE_FALSE">{t("edit.trueFalse", "Đúng / Sai")}</option>
           </select>
         </label>
       )}
@@ -422,7 +423,8 @@ export default function QuestionCard({
           <button
             type="button"
             onClick={addOption}
-            className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-border px-4 py-2 text-sm text-fg-muted hover:bg-surface-muted hover:text-primary"
+            disabled={item.question.type === "TRUE_FALSE"}
+            className="mt-3 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-border px-4 py-2 text-sm text-fg-muted hover:bg-surface-muted hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
           >
             {t("edit.addOption")}
           </button>

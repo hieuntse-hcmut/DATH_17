@@ -23,3 +23,6 @@ full_codebase.txt
 
 # Database backups
 *_backup.sql
+# Uploaded learning materials (stored locally, not in Git)
+backend/data/materials/
+data/materials/

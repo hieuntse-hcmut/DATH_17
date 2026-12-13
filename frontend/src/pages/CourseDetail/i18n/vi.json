@@ -94,7 +94,11 @@
     "added": "Đã thêm tài liệu",
     "updated": "Đã cập nhật tài liệu",
     "deleted": "Đã xóa tài liệu",
-    "confirmDelete": "Xóa tài liệu này?"
+    "confirmDelete": "Xóa tài liệu này?",
+    "urlMode": "Nhập liên kết",
+    "uploadMode": "Tải tệp lên",
+    "selectFile": "Chọn PDF, DOCX, PPTX hoặc ảnh (tối đa 20 MB)",
+    "downloadError": "Không tải được tài liệu."
   },
     "play": "Phát", 
     "pause": "Tạm dừng"
